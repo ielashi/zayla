@@ -1,0 +1,18 @@
+[package]
+name = "zayla-cli"
+description = "The zayla command: the CLI over the core, and `zayla serve` for the server"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "zayla"
+path = "src/main.rs"
+
+[dependencies]
+zayla-core.workspace = true
+zayla-server.workspace = true
+clap.workspace = true
+tokio.workspace = true
