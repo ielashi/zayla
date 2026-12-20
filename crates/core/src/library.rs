@@ -39,6 +39,8 @@ pub struct Library {
     pub(crate) naming: Naming,
     /// Each Document's Appearances, worked out from its Enrichment.
     pub(crate) appearances: indexmap::IndexMap<String, Vec<Appearance>>,
+    /// The hashes whose record couldn't be read when the Library opened.
+    pub(crate) unreadable_documents: Vec<String>,
     _lock: Option<WriterLock>,
 }
 
@@ -81,7 +83,7 @@ impl Library {
             .map(|by| take_writer_lock(&root, by))
             .transpose()
             .map_err(OpenError::Lock)?;
-        let documents = read_documents(&root)?;
+        let (documents, unreadable_documents) = read_documents(&root)?;
         let users = read_users(&root)?;
         let naming = read_naming(&root).map_err(OpenError::Unreadable)?;
         let mut library = Library {
@@ -91,6 +93,7 @@ impl Library {
             search: None,
             naming,
             appearances: indexmap::IndexMap::new(),
+            unreadable_documents,
             _lock: lock,
         };
         library.derive_all_appearances()?;
@@ -118,10 +121,12 @@ impl Library {
     }
 }
 
-/// Every Document whose record can be read. One that can't is left out with
-/// a warning, so the rest of the Library still opens.
-fn read_documents(root: &Path) -> io::Result<BTreeMap<String, Document>> {
+/// Every Document whose record can be read, and the hashes of those whose
+/// record can't. One that can't is left out with a warning, so the rest of
+/// the Library still opens.
+fn read_documents(root: &Path) -> io::Result<(BTreeMap<String, Document>, Vec<String>)> {
     let mut documents = BTreeMap::new();
+    let mut unreadable = Vec::new();
     for entry in std::fs::read_dir(root.join("about"))? {
         let entry = entry?;
         if !entry.file_type()?.is_dir() {
@@ -138,10 +143,14 @@ fn read_documents(root: &Path) -> io::Result<BTreeMap<String, Document>> {
             Ok(file) => {
                 documents.insert(hash.clone(), Document { hash, file });
             }
-            Err(e) => eprintln!("left out of the Library: {e}"),
+            Err(e) => {
+                eprintln!("left out of the Library: {e}");
+                unreadable.push(hash);
+            }
         }
     }
-    Ok(documents)
+    unreadable.sort();
+    Ok((documents, unreadable))
 }
 
 /// Every user. One whose file can't be read stops the Library opening.

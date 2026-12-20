@@ -173,6 +173,23 @@ test("a file written another way is rewritten, and reformatting again changes no
   );
 });
 
+test("a record that can't be read is left as it is, and reformat says it skipped it", async () => {
+  const { shot } = await fullLibrary();
+  const record = join("about", shot, "document.yaml");
+  const broken = "filename: [shot.png\n";
+  await Bun.write(join(library, record), broken);
+
+  const reformatted = await writer.run(library, ["reformat"]);
+
+  expect(reformatted.exitCode).toBe(0);
+  expect(reformatted.stdout).toMatch(
+    new RegExp(
+      `^reformatted \\d+ of 3 files\\nskipped 1 file that could not be read:\\n  ${record}\\n$`,
+    ),
+  );
+  expect((await libraryFiles())[record]).toBe(broken);
+});
+
 test("reformat changes the Library, so it waits for the server to stop", async () => {
   await fullLibrary();
   zayla = await writer.start(library);
