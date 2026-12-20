@@ -13,7 +13,7 @@ use axum::routing::{patch, post};
 use serde_json::{Value, json};
 use zayla_core::document_edits::is_calendar_date;
 use zayla_core::files::document::OwnerFields;
-use zayla_core::ingest::DeleteError;
+use zayla_core::import::DeleteError;
 use zayla_core::library::Document;
 use zayla_core::render::page_count;
 
@@ -22,13 +22,13 @@ use crate::session::SignedIn;
 use crate::{AppState, not_found};
 
 /// As much as Bun lets a request carry by default.
-const UPLOAD_LIMIT: usize = 128 * 1024 * 1024;
+const IMPORT_LIMIT: usize = 128 * 1024 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/api/documents",
-            post(add).layer(DefaultBodyLimit::max(UPLOAD_LIMIT)),
+            post(add).layer(DefaultBodyLimit::max(IMPORT_LIMIT)),
         )
         .route(
             "/api/documents/{hash}",
@@ -63,7 +63,7 @@ async fn add(
     SignedIn(user): SignedIn,
     mut form: Multipart,
 ) -> Response {
-    let mut uploads: Vec<(String, Bytes)> = Vec::new();
+    let mut received: Vec<(String, Bytes)> = Vec::new();
     loop {
         match form.next_field().await {
             Ok(Some(field)) => {
@@ -74,7 +74,7 @@ async fn add(
                     continue;
                 };
                 match field.bytes().await {
-                    Ok(bytes) => uploads.push((name, bytes)),
+                    Ok(bytes) => received.push((name, bytes)),
                     Err(e) => return error(StatusCode::BAD_REQUEST, &e.body_text()),
                 }
             }
@@ -82,7 +82,7 @@ async fn add(
             Err(e) => return error(StatusCode::BAD_REQUEST, &e.body_text()),
         }
     }
-    if uploads.is_empty() {
+    if received.is_empty() {
         return error(
             StatusCode::BAD_REQUEST,
             "no files in upload (field 'files')",
@@ -90,14 +90,13 @@ async fn add(
     }
     let languages = user.reading_languages();
     let mut answers = Vec::new();
-    for (name, bytes) in uploads {
+    for (name, bytes) in received {
         let state_for_import = state.clone();
         let filename = name.clone();
-        let imported = tokio::task::spawn_blocking(move || {
-            import_upload(&state_for_import, &filename, &bytes)
-        })
-        .await
-        .unwrap_or_else(|e| Err(e.to_string()));
+        let imported =
+            tokio::task::spawn_blocking(move || import_bytes(&state_for_import, &filename, &bytes))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
         match imported {
             Ok((document, deduped)) => {
                 let mut answer = api_document(&state, document, languages.clone()).await;
@@ -112,11 +111,11 @@ async fn add(
     Json(answers).into_response()
 }
 
-/// Write an upload to a folder of its own under its own name (without any
+/// Write a file received to a folder of its own under its own name (without any
 /// folder it claims), and add it from there.
-fn import_upload(state: &AppState, name: &str, bytes: &[u8]) -> Result<(Document, bool), String> {
+fn import_bytes(state: &AppState, name: &str, bytes: &[u8]) -> Result<(Document, bool), String> {
     let dir = tempfile::Builder::new()
-        .prefix("zayla-upload-")
+        .prefix("zayla-import-")
         .tempdir()
         .map_err(|e| e.to_string())?;
     let base = FsPath::new(name)

@@ -13,7 +13,7 @@
 //! - [`auth`]: users, their sessions, passwords and passkeys, and `ZAYLA_URL`.
 //! - [`setup`]: claiming a Library with no user, guarded by the Setup code.
 //! - [`render`]: the renderer interface for PDFs, and MuPDF behind it.
-//! - [`ingest`]: adding Documents, by content, and Deleting them.
+//! - [`import`]: adding Documents, by content, and Deleting them.
 //! - [`document_edits`]: what the owner sets on a Document, the Owner's date.
 //! - [`appearances`]: the names a reading names, and when two spellings are one.
 //! - [`naming`]: Persons, Organizations, Merges and Me (`naming.yaml`).
@@ -31,8 +31,8 @@ pub mod documents;
 pub mod enrichment;
 pub mod entities;
 pub mod files;
+pub mod import;
 mod index_hooks;
-pub mod ingest;
 pub mod library;
 pub mod lock;
 pub mod naming;
