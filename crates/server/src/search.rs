@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use zayla_core::search::{SearchHit, Snippet};
 
 use crate::AppState;
+use crate::error;
 use crate::session::SignedIn;
 
 pub fn routes() -> Router<AppState> {
@@ -59,10 +60,6 @@ async fn search(
         Ok(hits) => {
             Json(hits.into_iter().map(ApiSearchHit::from).collect::<Vec<_>>()).into_response()
         }
-        Err(e) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": e.to_string() })),
-        )
-            .into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{delete, get};
 use serde_json::json;
 
+use crate::error;
 use crate::oauth::{issuer, mcp_resource};
 use crate::session::SignedIn;
 use crate::{AppState, not_found};
@@ -57,10 +58,6 @@ async fn remove(
     match removed {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => not_found(),
-        Err(e) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "error": e.to_string() })),
-        )
-            .into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

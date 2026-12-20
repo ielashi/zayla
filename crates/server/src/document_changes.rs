@@ -19,7 +19,7 @@ use zayla_core::render::page_count;
 
 use crate::documents::ApiDocument;
 use crate::session::SignedIn;
-use crate::{AppState, not_found};
+use crate::{AppState, error, not_found};
 
 /// As much as Bun lets a request carry by default.
 const IMPORT_LIMIT: usize = 128 * 1024 * 1024;
@@ -38,10 +38,6 @@ pub fn routes() -> Router<AppState> {
 
 async fn not_found_fallback() -> Response {
     not_found()
-}
-
-fn error(status: StatusCode, message: &str) -> Response {
-    (status, Json(json!({ "error": message }))).into_response()
 }
 
 /// `d` as the gallery gets it, counting its pages off the async runtime.
@@ -75,11 +71,11 @@ async fn add(
                 };
                 match field.bytes().await {
                     Ok(bytes) => received.push((name, bytes)),
-                    Err(e) => return error(StatusCode::BAD_REQUEST, &e.body_text()),
+                    Err(e) => return error(StatusCode::BAD_REQUEST, e.body_text()),
                 }
             }
             Ok(None) => break,
-            Err(e) => return error(StatusCode::BAD_REQUEST, &e.body_text()),
+            Err(e) => return error(StatusCode::BAD_REQUEST, e.body_text()),
         }
     }
     if received.is_empty() {
@@ -171,7 +167,7 @@ async fn set_owner(
         match library.set_owner(&hash, owner) {
             Ok(true) => library.document(&hash).cloned(),
             Ok(false) => None,
-            Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+            Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         }
     };
     let Some(updated) = updated else {
@@ -186,6 +182,6 @@ async fn delete(State(state): State<AppState>, _: SignedIn, Path(hash): Path<Str
     match deleted {
         Ok(d) => Json(json!({ "hash": d.hash, "filename": d.filename })).into_response(),
         Err(DeleteError::NoDocument(_)) => not_found(),
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }

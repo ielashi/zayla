@@ -17,7 +17,8 @@ use zayla_core::reading_languages::reading_languages_from;
 use zayla_core::setup::{self, SetupChoices, SetupError};
 
 use crate::AppState;
-use crate::provider::{destination_from, error, json_body, models_at, named_provider};
+use crate::error;
+use crate::provider::{destination_from, json_body, models_at, named_provider};
 use crate::session::session_cookie;
 
 pub fn routes() -> Router<AppState> {

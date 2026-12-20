@@ -2,7 +2,6 @@
 //! session in a user file that hasn't lapsed. A handler asks for
 //! [`SignedIn`] to be gated, and gets the user it is for.
 
-use axum::Json;
 use axum::extract::FromRequestParts;
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
@@ -26,11 +25,7 @@ pub struct Unauthorized;
 
 impl IntoResponse for Unauthorized {
     fn into_response(self) -> Response {
-        (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "unauthorized" })),
-        )
-            .into_response()
+        crate::error(StatusCode::UNAUTHORIZED, "unauthorized")
     }
 }
 

@@ -22,7 +22,8 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use axum::Router;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Json, Response};
+use serde_json::json;
 
 pub mod auth;
 pub mod connections;
@@ -61,6 +62,11 @@ pub fn router(state: AppState) -> Router {
 /// The answer to an API request for something that isn't there.
 pub fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "not found").into_response()
+}
+
+/// An answer of `{"error": message}` with `status`.
+pub fn error(status: StatusCode, message: impl Into<String>) -> Response {
+    (status, Json(json!({ "error": message.into() }))).into_response()
 }
 
 /// Serve the Library in `state` on `port` (0 for one the system picks) until

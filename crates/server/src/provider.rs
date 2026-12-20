@@ -24,6 +24,7 @@ use zayla_core::reading_languages::reading_languages_from;
 use zayla_core::render::page_count;
 
 use crate::documents::ApiDocument;
+use crate::error;
 use crate::session::SignedIn;
 use crate::{AppState, not_found};
 
@@ -71,11 +72,6 @@ impl From<SavedProvider> for ApiProvider {
 /// backend reads every body.
 pub fn json_body(body: &Bytes) -> Value {
     serde_json::from_slice(body).unwrap_or(Value::Null)
-}
-
-/// An answer of `{"error": message}` with `status`.
-pub fn error(status: StatusCode, message: impl Into<String>) -> Response {
-    (status, Json(json!({ "error": message.into() }))).into_response()
 }
 
 /// Where a body sends Documents, both to choose a Provider and to list its

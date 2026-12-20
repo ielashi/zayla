@@ -26,6 +26,7 @@ use zayla_core::auth::random_token;
 use zayla_core::library::User;
 
 use crate::AppState;
+use crate::error;
 use crate::session::{
     SESSION_COOKIE, SignedIn, Unauthorized, cookie, session_cookie, set_cookie, signed_in,
 };
@@ -78,10 +79,6 @@ impl Ceremonies {
             .filter(|(at, _)| at.elapsed() < CEREMONY_TTL)
             .map(|(_, ceremony)| ceremony)
     }
-}
-
-fn error(status: StatusCode, message: &str) -> Response {
-    (status, Json(json!({ "error": message }))).into_response()
 }
 
 /// The answer every passkey ceremony gives while `ZAYLA_URL` is unset.
@@ -196,7 +193,7 @@ async fn register_verify(
     };
     let answer: RegisterPublicKeyCredential = match serde_json::from_slice(&body) {
         Ok(answer) => answer,
-        Err(e) => return error(StatusCode::BAD_REQUEST, &e.to_string()),
+        Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
     let passkey = match passkeys.finish_registration(&answer, &ceremony, Utc::now()) {
         Ok(passkey) => passkey,

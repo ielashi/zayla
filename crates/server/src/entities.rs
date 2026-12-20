@@ -14,6 +14,7 @@ use zayla_core::appearances::EntityKind;
 use zayla_core::entities::{EntityListing, browse, suggest_duplicates};
 use zayla_core::naming::{CountedName, NamingError};
 
+use crate::error;
 use crate::frontend::{not_found_page, shell};
 use crate::session::SignedIn;
 use crate::{AppState, not_found};
@@ -62,7 +63,7 @@ fn refused(e: NamingError) -> Response {
         NamingError::Refused(_) => StatusCode::BAD_REQUEST,
         NamingError::Failed(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
-    (status, Json(json!({ "error": e.to_string() }))).into_response()
+    error(status, e.to_string())
 }
 
 /// The lists, the shortcuts and the look-alikes, all off one listing, with
@@ -141,11 +142,10 @@ fn body_entity_id(value: Option<&Value>) -> Option<u64> {
 async fn merge(State(state): State<AppState>, _: SignedIn, body: Bytes) -> Response {
     let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let (Some(a), Some(b)) = (body_entity_id(body.get("a")), body_entity_id(body.get("b"))) else {
-        return (
+        return error(
             StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "a merge needs two persons or organizations, by id" })),
-        )
-            .into_response();
+            "a merge needs two persons or organizations, by id",
+        );
     };
     let display_name = body
         .get("displayName")

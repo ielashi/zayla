@@ -32,6 +32,7 @@ use zayla_core::auth::random_token;
 use zayla_core::connections::{Agent, ConnectionRef};
 
 use crate::AppState;
+use crate::error;
 use crate::session;
 
 mod pages;
@@ -152,13 +153,10 @@ pub(crate) fn mcp_resource(issuer: &str) -> String {
 
 /// The answer every endpoint for agents gives while `ZAYLA_URL` is unset.
 pub(crate) fn no_connected_apps() -> Response {
-    (
+    error(
         StatusCode::SERVICE_UNAVAILABLE,
-        Json(json!({
-            "error": "connected apps need ZAYLA_URL, the address Zayla is opened at"
-        })),
+        "connected apps need ZAYLA_URL, the address Zayla is opened at",
     )
-        .into_response()
 }
 
 /// The connection an access token reads through, or None for a token that
@@ -571,11 +569,7 @@ fn expired() -> Response {
 }
 
 fn internal_error(e: &std::io::Error) -> Response {
-    (
-        StatusCode::INTERNAL_SERVER_ERROR,
-        Json(json!({ "error": e.to_string() })),
-    )
-        .into_response()
+    error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
 /// A PKCE verifier as RFC 7636 allows one: 43 to 128 unreserved characters.
