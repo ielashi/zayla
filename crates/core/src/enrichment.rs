@@ -7,7 +7,7 @@
 //! the system message, an image as a data-URL `image_url` part, a PDF as a
 //! `file` part; plus, for OpenRouter's Zero retention, its one field of its own.
 //!
-//! Reading ([`Reader::read`]) and filing ([`Library::file_reading`]) are apart,
+//! Reading ([`Provider::read`]) and filing ([`Library::file_reading`]) are apart,
 //! so that a server can let go of the Library while the model reads; the call
 //! blocks, so the core needs no async runtime. [`Library::enrich_document`]
 //! does both, for a caller that holds the Library throughout, like the CLI.
@@ -67,9 +67,9 @@ impl From<std::io::Error> for EnrichError {
     }
 }
 
-/// What reads Documents: a model at an address, with a key if any.
+/// A Provider as a run reaches it: a model at an address, with a key if any.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Reader {
+pub struct Provider {
     /// Where Documents are sent, recorded with every Enrichment.
     pub base_url: String,
     pub model: String,
@@ -78,12 +78,15 @@ pub struct Reader {
     zero_retention: bool,
 }
 
-/// The Reader for a user's saved Provider with a run's overrides. Which server
-/// reads a Document is a choice, never an assumption, so with no saved
-/// Provider a run that names no complete one has none. The saved key, and
-/// Zero retention, belong to the saved Provider's address: a run sent
-/// elsewhere carries neither there.
-pub fn reader_for(saved: Option<&SavedProvider>, run: &RunOverrides) -> Result<Reader, NoProvider> {
+/// The Provider a run reads with: the user's saved one with the run's
+/// overrides. Which server reads a Document is a choice, never an assumption,
+/// so with no saved Provider a run that names no complete one has none. The
+/// saved key, and Zero retention, belong to the saved Provider's address: a
+/// run sent elsewhere carries neither there.
+pub fn provider_for(
+    saved: Option<&SavedProvider>,
+    run: &RunOverrides,
+) -> Result<Provider, NoProvider> {
     let base_url = run
         .base_url
         .clone()
@@ -102,7 +105,7 @@ pub fn reader_for(saved: Option<&SavedProvider>, run: &RunOverrides) -> Result<R
         .clone()
         .or_else(|| at_saved.and_then(|s| s.api_key.clone()))
         .filter(|k| !k.is_empty());
-    Ok(Reader {
+    Ok(Provider {
         base_url,
         model,
         api_key,
@@ -228,7 +231,7 @@ fn instructions(languages: &[String]) -> String {
     )
 }
 
-impl Reader {
+impl Provider {
     /// Have the model read the file at `path`, a `mime` added as `filename`,
     /// writing its title and summary in `languages`. Blocks until it answers.
     pub fn read(
@@ -500,29 +503,29 @@ fn now() -> String {
 }
 
 impl Library {
-    /// Read the Document with this hash with `reader`, in `languages`, and
-    /// file what was read, as [`Reader::read`] and [`Library::file_reading`]
+    /// Read the Document with this hash with `provider`, in `languages`, and
+    /// file what was read, as [`Provider::read`] and [`Library::file_reading`]
     /// do. Returns what it came to and the cost, when the Provider says.
     pub fn enrich_document(
         &mut self,
         hash: &str,
-        reader: &Reader,
+        provider: &Provider,
         languages: &[String],
     ) -> Result<(Outcome, Option<f64>), EnrichError> {
         let document = self
             .document(hash)
             .ok_or_else(|| EnrichError(format!("no document with hash: {hash}")))?;
-        let reading = reader.read(
+        let reading = provider.read(
             &self.original_path(document),
             &document.file.mime,
             &document.file.filename,
             languages,
         )?;
         let cost = reading.cost_usd;
-        Ok((self.file_reading(hash, reader, reading, languages)?, cost))
+        Ok((self.file_reading(hash, provider, reading, languages)?, cost))
     }
 
-    /// File what `reader` read in the Document with this hash, replacing any
+    /// File what `provider` read in the Document with this hash, replacing any
     /// reading it had; what its owner set is kept. The Transcription is
     /// written before the record, so an enriched Document always has its
     /// Transcription on disk. A re-reading with no text fails and replaces
@@ -531,7 +534,7 @@ impl Library {
     pub fn file_reading(
         &mut self,
         hash: &str,
-        reader: &Reader,
+        provider: &Provider,
         reading: Reading,
         languages: &[String],
     ) -> Result<Outcome, EnrichError> {
@@ -565,16 +568,16 @@ impl Library {
         file.deadlines = Some(m.deadlines);
         file.enrichment = Some(Enrichment {
             text_source: Some("vision".into()),
-            base_url: Some(reader.base_url.clone()),
-            model: Some(reader.model.clone()),
+            base_url: Some(provider.base_url.clone()),
+            model: Some(provider.model.clone()),
             enriched_at: Some(now()),
             provider: None,
         });
         file.transcription = reading.transcription.map(|text| {
             let finish = reading.finish_reason.clone();
             TranscriptionProvenance {
-                model: reader.model.clone(),
-                base_url: reader.base_url.clone(),
+                model: provider.model.clone(),
+                base_url: provider.base_url.clone(),
                 // A Provider that gives no stop reason hasn't said the reading
                 // is whole, and "unknown" mustn't be recorded as "whole".
                 truncated: finish.as_ref().map(|f| f == "length"),
@@ -709,7 +712,7 @@ mod tests {
             zero_retention: true,
             chosen_at: String::new(),
         };
-        let same = reader_for(Some(&saved), &RunOverrides::default()).expect("saved");
+        let same = provider_for(Some(&saved), &RunOverrides::default()).expect("saved");
         assert_eq!(same.api_key.as_deref(), Some("sk-saved"));
         assert!(same.zero_retention);
 
@@ -717,10 +720,10 @@ mod tests {
             base_url: Some("http://local.test/v1".into()),
             ..Default::default()
         };
-        let moved = reader_for(Some(&saved), &elsewhere).expect("named");
+        let moved = provider_for(Some(&saved), &elsewhere).expect("named");
         assert_eq!((moved.api_key, moved.zero_retention), (None, false));
         assert_eq!(moved.model, "qwen");
 
-        assert_eq!(reader_for(None, &elsewhere), Err(NoProvider));
+        assert_eq!(provider_for(None, &elsewhere), Err(NoProvider));
     }
 }

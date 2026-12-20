@@ -46,7 +46,7 @@ pub fn routes() -> Router<AppState> {
 /// Who a request to `/mcp` reads as, put in the request's extensions by the
 /// bearer check for the tools to read.
 #[derive(Debug, Clone)]
-struct Reader {
+struct Caller {
     user_id: String,
     issuer: String,
 }
@@ -95,7 +95,7 @@ async fn mcp(State(state): State<AppState>, mut request: Request) -> Response {
         )
             .into_response();
     }
-    request.extensions_mut().insert(Reader {
+    request.extensions_mut().insert(Caller {
         user_id: connection.user_id,
         issuer,
     });
@@ -151,10 +151,10 @@ impl ServerHandler for Tools {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let reader = context
+        let caller = context
             .extensions
             .get::<axum::http::request::Parts>()
-            .and_then(|parts| parts.extensions.get::<Reader>())
+            .and_then(|parts| parts.extensions.get::<Caller>())
             .cloned()
             .ok_or_else(|| ErrorData::internal_error("no reader for this request", None))?;
         let arguments = request.arguments.unwrap_or_default();
@@ -164,7 +164,7 @@ impl ServerHandler for Tools {
         // async workers, with the Library held only for the call.
         let answered = tokio::task::spawn_blocking(move || {
             let mut library = state.library();
-            call(&mut library, &reader, &name, &arguments)
+            call(&mut library, &caller, &name, &arguments)
         })
         .await
         .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
@@ -376,15 +376,15 @@ fn string_argument<'a>(
     })
 }
 
-/// Answer the call of tool `name` with `arguments`, as `reader`.
+/// Answer the call of tool `name` with `arguments`, as `caller`.
 fn call(
     library: &mut Library,
-    reader: &Reader,
+    caller: &Caller,
     name: &str,
     arguments: &JsonObject,
 ) -> Result<CallToolResult, ErrorData> {
     let languages = library
-        .user(&reader.user_id)
+        .user(&caller.user_id)
         .map(|user| user.reading_languages())
         .unwrap_or_default();
     let answered = match name {
@@ -396,13 +396,13 @@ fn call(
                 Ok(match name {
                     "get_document" => answer(&document_out(library, document, &languages)),
                     "get_transcription" => transcription_out(library, document),
-                    _ => original_out(library, document, &reader.issuer),
+                    _ => original_out(library, document, &caller.issuer),
                 })
             })
         }
         "list_documents" => list_documents(library, &languages, arguments),
-        "list_entities" => Ok(list_entities(library, reader)),
-        "get_entity" => get_entity(library, reader, &languages, arguments),
+        "list_entities" => Ok(list_entities(library, caller)),
+        "get_entity" => get_entity(library, caller, &languages, arguments),
         _ => Err(refusal(format!("MCP error -32602: Tool {name} not found"))),
     };
     Ok(answered.unwrap_or_else(CallToolResult::from))
@@ -425,7 +425,7 @@ fn is_unread(document: &Document) -> bool {
     matches!(document.file.status.as_str(), "imported" | "needs_ocr")
 }
 
-/// A Document's title as a reader in `languages` is shown it, until it is read null.
+/// A Document's title as a user reading in `languages` is shown it, until it is read null.
 fn title(document: &Document, languages: &[String]) -> Value {
     document
         .shown_text(languages)
@@ -659,8 +659,8 @@ fn list_documents(
     Ok(answer(&json!({ "documents": documents })))
 }
 
-fn list_entities(library: &Library, reader: &Reader) -> CallToolResult {
-    let me = library.marked_as_me(&reader.user_id);
+fn list_entities(library: &Library, caller: &Caller) -> CallToolResult {
+    let me = library.marked_as_me(&caller.user_id);
     let entities: Vec<Value> = library
         .list_entities()
         .into_iter()
@@ -691,7 +691,7 @@ fn newest_brief_first(a: &Value, b: &Value) -> Ordering {
 
 fn get_entity(
     library: &Library,
-    reader: &Reader,
+    caller: &Caller,
     languages: &[String],
     arguments: &JsonObject,
 ) -> Result<CallToolResult, Refused> {
@@ -716,7 +716,7 @@ fn get_entity(
         let error = json!({ "error": format!("no person or organization with id {}", id as i64) });
         return Err(refusal(error.to_string()));
     };
-    let me = library.marked_as_me(&reader.user_id);
+    let me = library.marked_as_me(&caller.user_id);
     let documents: Map<String, Value> = found
         .documents_by_role
         .iter()

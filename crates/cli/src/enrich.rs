@@ -2,7 +2,7 @@
 //! Documents with a Provider. Reading is blocking HTTP, which is why the CLI
 //! has no async runtime outside `serve`.
 
-use zayla_core::enrichment::{Outcome, RunOverrides, reader_for};
+use zayla_core::enrichment::{Outcome, RunOverrides, provider_for};
 
 use crate::text::reading_languages;
 use crate::{Failure, open};
@@ -49,7 +49,7 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
         _ => None,
     };
     let several = users.len() > 1;
-    let reader = reader_for(saved.as_ref(), &overrides).map_err(|e| {
+    let provider = provider_for(saved.as_ref(), &overrides).map_err(|e| {
         let hint = if several {
             "with several users, name one"
         } else {
@@ -77,12 +77,12 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
         println!("(nothing to enrich)");
         return Ok(());
     }
-    println!("using {} at {}", reader.model, reader.base_url);
+    println!("using {} at {}", provider.model, provider.base_url);
     let languages = reading_languages(&library);
     let mut total: Option<f64> = None;
     for hash in targets {
         let short = &hash[..12.min(hash.len())];
-        match library.enrich_document(&hash, &reader, &languages) {
+        match library.enrich_document(&hash, &provider, &languages) {
             Ok((outcome, cost)) => {
                 let shown = cost.map_or(String::new(), |c| format!("  (${c:.4})"));
                 match outcome {

@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use serde::Serialize;
 use serde_json::{Value, json};
-use zayla_core::enrichment::{Outcome, reader_for};
+use zayla_core::enrichment::{Outcome, provider_for};
 use zayla_core::library::Document;
 use zayla_core::provider::{
     ProviderChoice, ProviderKind, SavedProvider, is_open_router_address, list_models,
@@ -288,8 +288,8 @@ async fn enrich(
     let Some((document, original, Some(user))) = found else {
         return not_found();
     };
-    let reader = match reader_for(user.provider().as_ref(), &Default::default()) {
-        Ok(reader) => reader,
+    let provider = match provider_for(user.provider().as_ref(), &Default::default()) {
+        Ok(provider) => provider,
         Err(no_provider) => {
             return (
                 StatusCode::CONFLICT,
@@ -302,9 +302,10 @@ async fn enrich(
 
     // The Provider is slow: read with the Library let go, then file what was read.
     let read = {
-        let (reader, document, languages) = (reader.clone(), document.clone(), languages.clone());
+        let (provider, document, languages) =
+            (provider.clone(), document.clone(), languages.clone());
         tokio::task::spawn_blocking(move || {
-            reader.read(
+            provider.read(
                 &original,
                 &document.file.mime,
                 &document.file.filename,
@@ -321,7 +322,7 @@ async fn enrich(
     let cost = reading.cost_usd;
     let filed = state
         .library()
-        .file_reading(&document.hash, &reader, reading, &languages);
+        .file_reading(&document.hash, &provider, reading, &languages);
     let outcome = match filed {
         Ok(outcome) => outcome,
         Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -334,8 +335,8 @@ async fn enrich(
         println!(
             "{status} {} via {} at {}: ${cost:.4}",
             &document.hash[..8.min(document.hash.len())],
-            reader.model,
-            reader.base_url
+            provider.model,
+            provider.base_url
         );
     }
     respond_with(&state, &document.hash, &languages).await
