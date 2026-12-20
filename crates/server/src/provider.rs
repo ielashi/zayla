@@ -1,6 +1,4 @@
-//! Each user's Provider and Reading languages, and having a Document read:
-//! `/api/provider`, `/api/provider/models`, `/api/reading-languages` and
-//! `POST /api/documents/{hash}/enrich`.
+//! Each user's Provider: `/api/provider` and `/api/provider/models`.
 //!
 //! The request-body rules ([`destination_from`], [`named_provider`],
 //! [`models_at`]) are shared with Setup, which asks the same questions
@@ -8,25 +6,19 @@
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use serde::Serialize;
 use serde_json::{Value, json};
-use zayla_core::enrichment::{Outcome, provider_for};
-use zayla_core::library::Document;
 use zayla_core::provider::{
     ProviderChoice, ProviderKind, SavedProvider, is_open_router_address, list_models,
     list_open_router_models, open_router_address,
 };
-use zayla_core::reading_languages::reading_languages_from;
-use zayla_core::render::page_count;
 
-use crate::documents::ApiDocument;
-use crate::error;
 use crate::session::SignedIn;
-use crate::{AppState, not_found};
+use crate::{AppState, error, json_body};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -35,11 +27,6 @@ pub fn routes() -> Router<AppState> {
             get(provider_of).put(choose_provider).delete(clear_provider),
         )
         .route("/api/provider/models", post(models))
-        .route(
-            "/api/reading-languages",
-            get(reading_languages).put(choose_reading_languages),
-        )
-        .route("/api/documents/{hash}/enrich", post(enrich))
 }
 
 /// A user's Provider as Settings shows it: `ApiProvider` in `src/shared.ts`.
@@ -66,12 +53,6 @@ impl From<SavedProvider> for ApiProvider {
             chosen_at: p.chosen_at,
         }
     }
-}
-
-/// A request body as JSON, or null when it isn't JSON, as the TypeScript
-/// backend reads every body.
-pub fn json_body(body: &Bytes) -> Value {
-    serde_json::from_slice(body).unwrap_or(Value::Null)
 }
 
 /// Where a body sends Documents, both to choose a Provider and to list its
@@ -231,135 +212,4 @@ async fn models(State(state): State<AppState>, SignedIn(user): SignedIn, body: B
             .and_then(|u| u.key_for(&destination.base_url))
     });
     models_at(destination, api_key).await
-}
-
-/// The asking user's Reading languages.
-async fn reading_languages(State(state): State<AppState>, SignedIn(user): SignedIn) -> Response {
-    let languages = state
-        .library()
-        .user(&user.id)
-        .map(|u| u.reading_languages())
-        .unwrap_or_default();
-    Json(json!({ "languages": languages })).into_response()
-}
-
-/// Replace the asking user's Reading languages.
-async fn choose_reading_languages(
-    State(state): State<AppState>,
-    SignedIn(user): SignedIn,
-    body: Bytes,
-) -> Response {
-    let body = json_body(&body);
-    let languages = match reading_languages_from(body.get("languages").unwrap_or(&Value::Null)) {
-        Ok(languages) => languages,
-        Err(message) => return error(StatusCode::BAD_REQUEST, message),
-    };
-    let mut library = state.library();
-    if let Err(e) = library.set_reading_languages(&user.id, languages) {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
-    }
-    let languages = library
-        .user(&user.id)
-        .map(|u| u.reading_languages())
-        .unwrap_or_default();
-    Json(json!({ "languages": languages })).into_response()
-}
-
-/// Have a Document read by the asking user's Provider, in their Reading
-/// languages. A user with no Provider is a state, not a failure: a 409
-/// carrying `noProvider`, and the Document stays filed, waiting to be read.
-/// Any failure to read it is a 500 saying why.
-async fn enrich(
-    State(state): State<AppState>,
-    SignedIn(user): SignedIn,
-    Path(hash): Path<String>,
-) -> Response {
-    let found = {
-        let library = state.library();
-        let user = library.user(&user.id).cloned();
-        library
-            .find_document(&hash)
-            .map(|d| (d.clone(), library.original_path(d), user))
-    };
-    let Some((document, original, Some(user))) = found else {
-        return not_found();
-    };
-    let provider = match provider_for(user.provider().as_ref(), &Default::default()) {
-        Ok(provider) => provider,
-        Err(no_provider) => {
-            return (
-                StatusCode::CONFLICT,
-                Json(json!({ "error": no_provider.to_string(), "noProvider": true })),
-            )
-                .into_response();
-        }
-    };
-    let languages = user.reading_languages();
-
-    // The Provider is slow: read with the Library let go, then file what was read.
-    let read = {
-        let (provider, document, languages) =
-            (provider.clone(), document.clone(), languages.clone());
-        tokio::task::spawn_blocking(move || {
-            provider.read(
-                &original,
-                &document.file.mime,
-                &document.file.filename,
-                &languages,
-            )
-        })
-        .await
-    };
-    let reading = match read {
-        Ok(Ok(reading)) => reading,
-        Ok(Err(e)) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    };
-    let cost = reading.cost_usd;
-    let filed = state
-        .library()
-        .file_reading(&document.hash, &provider, reading, &languages);
-    let outcome = match filed {
-        Ok(outcome) => outcome,
-        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    };
-    if let Some(cost) = cost {
-        let status = match outcome {
-            Outcome::Enriched { .. } => "enriched",
-            Outcome::Deleted => "deleted",
-        };
-        println!(
-            "{status} {} via {} at {}: ${cost:.4}",
-            &document.hash[..8.min(document.hash.len())],
-            provider.model,
-            provider.base_url
-        );
-    }
-    respond_with(&state, &document.hash, &languages).await
-}
-
-/// The Document as it is now filed, as the gallery gets it; 404 when it was
-/// deleted while it was being read.
-async fn respond_with(state: &AppState, hash: &str, languages: &[String]) -> Response {
-    let (root, document): (_, Option<Document>) = {
-        let library = state.library();
-        (library.root().to_owned(), library.document(hash).cloned())
-    };
-    let Some(document) = document else {
-        return not_found();
-    };
-    let renderer = state.renderer.clone();
-    let languages = languages.to_vec();
-    let api = tokio::task::spawn_blocking(move || {
-        ApiDocument::new(
-            &document,
-            &languages,
-            page_count(&root, &document, renderer.as_ref()),
-        )
-    })
-    .await;
-    match api {
-        Ok(api) => Json(api).into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
 }

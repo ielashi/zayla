@@ -9,7 +9,9 @@
 //! - [`documents`]: `/api/documents` and what hangs off a Document.
 //! - [`document_changes`]: adding Documents, the Owner's date, and Delete.
 //! - [`entities`]: Persons, Organizations, Merges and Me, and their addresses.
-//! - [`provider`]: each user's Provider and Reading languages, and having a Document read.
+//! - [`provider`]: each user's Provider, and the models an address offers.
+//! - [`reading_languages`]: each user's Reading languages.
+//! - [`enrichment`]: having a Document read by the asking user's Provider.
 //! - [`search`]: `/api/search`, the Documents a query finds.
 //! - [`oauth`]: Zayla as the OAuth authorization server connected agents use.
 //! - [`mcp`]: `/mcp`, the Library as a connected agent reads it.
@@ -21,19 +23,22 @@ use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use axum::Router;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use serde_json::json;
+use serde_json::{Value, json};
 
 pub mod auth;
 pub mod connections;
 pub mod document_changes;
 pub mod documents;
+pub mod enrichment;
 pub mod entities;
 pub mod frontend;
 pub mod mcp;
 pub mod oauth;
 pub mod provider;
+pub mod reading_languages;
 pub mod search;
 pub mod session;
 pub mod setup;
@@ -51,6 +56,8 @@ pub fn router(state: AppState) -> Router {
         .merge(document_changes::routes())
         .merge(entities::routes())
         .merge(provider::routes())
+        .merge(reading_languages::routes())
+        .merge(enrichment::routes())
         .merge(oauth::routes())
         .merge(mcp::routes())
         .merge(connections::routes())
@@ -62,6 +69,12 @@ pub fn router(state: AppState) -> Router {
 /// The answer to an API request for something that isn't there.
 pub fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "not found").into_response()
+}
+
+/// A request body as JSON, or null when it isn't JSON, as the TypeScript
+/// backend reads every body.
+pub fn json_body(body: &Bytes) -> Value {
+    serde_json::from_slice(body).unwrap_or(Value::Null)
 }
 
 /// An answer of `{"error": message}` with `status`.
