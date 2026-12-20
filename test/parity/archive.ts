@@ -23,7 +23,7 @@ export const pngNumbered = (n: number): Uint8Array =>
 /**
  * A valid PDF of `pages` blank US-letter pages: a catalog, a page tree, the
  * pages, and a cross-reference table giving each object's byte offset, which
- * is all poppler asks of one. `note` goes in a comment, making it a PDF of its own.
+ * is all a renderer asks of one. `note` goes in a comment, making it a PDF of its own.
  */
 export function pdfOf(pages: number, note = ""): string {
   const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`);

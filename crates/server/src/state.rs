@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use zayla_core::Library;
 use zayla_core::auth::passkeys::Passkeys;
 use zayla_core::auth::zayla_url::ZaylaUrl;
-use zayla_core::render::{Poppler, Renderer};
+use zayla_core::render::{MuPdf, Renderer};
 
 use crate::auth::Ceremonies;
 use crate::oauth::Grants;
@@ -38,7 +38,7 @@ impl AppState {
         let setup_code = (!library.has_users()).then(|| zayla_core::setup::new_code().into());
         AppState {
             library: Arc::new(Mutex::new(library)),
-            renderer: Arc::new(Poppler),
+            renderer: Arc::new(MuPdf),
             zayla_url: None,
             passkeys: None,
             ceremonies: Arc::default(),

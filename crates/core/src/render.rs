@@ -1,11 +1,10 @@
-//! Rendering PDFs, behind a small interface so that poppler can be replaced
+//! Rendering PDFs, behind a small interface so that the renderer can be replaced
 //! without touching anything else. What is rendered is a Derived artifact,
 //! kept under `derived/<hash>/` and always safe to delete: drawn once, served
 //! from there afterwards, and drawn again when it has gone.
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::files;
 use crate::library::Document;
@@ -30,61 +29,90 @@ pub trait Renderer: Send + Sync {
     fn page(&self, pdf: &Path, n: u32, jpeg: &Path) -> io::Result<()>;
 }
 
-/// The renderer that shells out to poppler's tools.
+/// The renderer over MuPDF, built into the binary.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Poppler;
+pub struct MuPdf;
 
-impl Poppler {
-    /// Run `pdftoppm` with `args`, writing the JPEG at `jpeg`. It is given
-    /// the path without `.jpg`, which it adds itself.
-    fn pdftoppm(args: &[String], pdf: &Path, jpeg: &Path) -> io::Result<()> {
-        let out = Command::new("pdftoppm")
-            .args(["-jpeg", "-singlefile"])
-            .args(args)
-            .arg(pdf)
-            .arg(jpeg.with_extension(""))
-            .output()?;
-        if out.status.success() && jpeg.is_file() {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!(
-                "pdftoppm couldn't draw {}: {}",
-                pdf.display(),
-                String::from_utf8_lossy(&out.stderr).trim()
-            )))
+/// How good a JPEG is drawn, out of 100: libjpeg's default, which poppler
+/// drew with before.
+const JPEG_QUALITY: u8 = 75;
+
+impl MuPdf {
+    /// Draw page `n` (from 1) of `pdf` as a JPEG at `jpeg`, scaled by what
+    /// `scale` makes of the page's width and height in points.
+    fn draw(
+        pdf: &Path,
+        n: u32,
+        jpeg: &Path,
+        scale: impl FnOnce(f32, f32) -> f32,
+    ) -> io::Result<()> {
+        let failed = |e: mupdf::Error| {
+            io::Error::other(format!("MuPDF couldn't draw {}: {e}", pdf.display()))
+        };
+        let index = n
+            .checked_sub(1)
+            .and_then(|i| i32::try_from(i).ok())
+            .ok_or_else(|| io::Error::other(format!("no page {n}")))?;
+        let document = open(pdf)?;
+        if index >= document.page_count().map_err(failed)? {
+            return Err(io::Error::other(format!(
+                "{} has no page {n}",
+                pdf.display()
+            )));
         }
+        let page = document.load_page(index).map_err(failed)?;
+        let bounds = page.bounds().map_err(failed)?;
+        let s = scale(bounds.width(), bounds.height());
+        let pixmap = page
+            .to_pixmap(
+                &mupdf::Matrix::new_scale(s, s),
+                &mupdf::Colorspace::device_rgb(),
+                false,
+                true,
+            )
+            .map_err(failed)?;
+        let (width, height) = (pixmap.width(), pixmap.height());
+        let too_big = || io::Error::other(format!("page {n} is too big to draw"));
+        let row = width as usize * usize::from(pixmap.n());
+        let stride = usize::try_from(pixmap.stride()).map_err(|_| too_big())?;
+        let rgb: Vec<u8> = pixmap
+            .samples()
+            .chunks(stride)
+            .take(height as usize)
+            .flat_map(|line| &line[..row])
+            .copied()
+            .collect();
+        jpeg_encoder::Encoder::new_file(jpeg, JPEG_QUALITY)
+            .map_err(io::Error::other)?
+            .encode(
+                &rgb,
+                u16::try_from(width).map_err(|_| too_big())?,
+                u16::try_from(height).map_err(|_| too_big())?,
+                jpeg_encoder::ColorType::Rgb,
+            )
+            .map_err(io::Error::other)
     }
 }
 
-impl Renderer for Poppler {
+/// The PDF at `pdf`, opened as one whatever its name ends in.
+fn open(pdf: &Path) -> io::Result<mupdf::Document> {
+    let bytes = std::fs::read(pdf)?;
+    mupdf::Document::from_bytes(&bytes, "application/pdf")
+        .map_err(|e| io::Error::other(format!("MuPDF couldn't open {}: {e}", pdf.display())))
+}
+
+impl Renderer for MuPdf {
     fn page_count(&self, pdf: &Path) -> Option<u32> {
-        let out = Command::new("pdfinfo").arg(pdf).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .find_map(|line| line.strip_prefix("Pages:"))
-            .and_then(as_count)
+        let n = open(pdf).ok()?.page_count().ok()?;
+        u32::try_from(n).ok().filter(|&n| n > 0)
     }
 
     fn thumbnail(&self, pdf: &Path, jpeg: &Path) -> io::Result<()> {
-        let args = ["-scale-to".into(), THUMBNAIL_SIZE.to_string()];
-        Poppler::pdftoppm(&args, pdf, jpeg)
+        MuPdf::draw(pdf, 1, jpeg, |w, h| THUMBNAIL_SIZE as f32 / w.max(h))
     }
 
     fn page(&self, pdf: &Path, n: u32, jpeg: &Path) -> io::Result<()> {
-        let args = [
-            "-f".into(),
-            n.to_string(),
-            "-l".into(),
-            n.to_string(),
-            "-scale-to-x".into(),
-            PAGE_WIDTH.to_string(),
-            "-scale-to-y".into(),
-            "-1".into(),
-        ];
-        Poppler::pdftoppm(&args, pdf, jpeg)
+        MuPdf::draw(pdf, n, jpeg, |w, _| PAGE_WIDTH as f32 / w)
     }
 }
 
@@ -255,13 +283,92 @@ mod tests {
     }
 
     #[test]
-    fn what_poppler_cannot_draw_is_not_drawn() {
+    fn what_mupdf_cannot_draw_is_not_drawn() {
         let root = tempfile::tempdir().unwrap();
         let pdf = document("application/pdf");
         std::fs::create_dir_all(root.path().join("objects")).unwrap();
         std::fs::write(original(root.path(), &pdf), "%PDF-1.4 nothing").unwrap();
-        assert_eq!(thumbnail(root.path(), &pdf, &Poppler), None);
+        assert_eq!(page_count(root.path(), &pdf, &MuPdf), None);
+        assert_eq!(thumbnail(root.path(), &pdf, &MuPdf), None);
+        assert_eq!(page(root.path(), &pdf, 1, &MuPdf), None);
         let derived = files::derived_dir(root.path(), &pdf.hash);
         assert_eq!(std::fs::read_dir(derived).unwrap().count(), 0);
+    }
+
+    /// A valid PDF of `pages` blank US-letter pages (612 × 792 points), as
+    /// the parity harness writes them.
+    fn pdf_of(pages: usize) -> String {
+        let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", i + 3)).collect();
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            format!(
+                "<< /Type /Pages /Kids [{}] /Count {pages} >>",
+                kids.join(" ")
+            ),
+        ];
+        objects.extend(
+            kids.iter()
+                .map(|_| "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_owned()),
+        );
+        let mut body = String::from("%PDF-1.4\n");
+        let mut offsets = vec![];
+        for (i, o) in objects.iter().enumerate() {
+            offsets.push(body.len());
+            body += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
+        }
+        let xref = body.len();
+        body += &format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+        for o in offsets {
+            body += &format!("{o:010} 00000 n \n");
+        }
+        body += &format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objects.len() + 1
+        );
+        body
+    }
+
+    /// A JPEG's width and height, from its start-of-frame marker; none when
+    /// it isn't a JPEG.
+    fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+        if !bytes.starts_with(&[0xff, 0xd8]) {
+            return None;
+        }
+        let mut at = 2;
+        while at + 9 < bytes.len() {
+            let (marker, len) = (
+                bytes[at + 1],
+                u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]),
+            );
+            if matches!(marker, 0xc0..=0xc3) {
+                let h = u16::from_be_bytes([bytes[at + 5], bytes[at + 6]]);
+                let w = u16::from_be_bytes([bytes[at + 7], bytes[at + 8]]);
+                return Some((w.into(), h.into()));
+            }
+            at += 2 + usize::from(len);
+        }
+        None
+    }
+
+    #[test]
+    fn mupdf_counts_pages_and_draws_jpegs_at_zaylas_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("three.pdf");
+        std::fs::write(&pdf, pdf_of(3)).unwrap();
+        assert_eq!(MuPdf.page_count(&pdf), Some(3));
+
+        let thumb = dir.path().join("thumb.jpg");
+        MuPdf.thumbnail(&pdf, &thumb).unwrap();
+        // 480 on the long side: 612 × 792 points scale to 371 × 480.
+        assert_eq!(jpeg_size(&std::fs::read(&thumb).unwrap()), Some((371, 480)));
+
+        let third = dir.path().join("page-3.jpg");
+        MuPdf.page(&pdf, 3, &third).unwrap();
+        assert_eq!(
+            jpeg_size(&std::fs::read(&third).unwrap()),
+            Some((1600, 2071))
+        );
+
+        assert!(MuPdf.page(&pdf, 4, &dir.path().join("page-4.jpg")).is_err());
     }
 }

@@ -57,7 +57,7 @@ export type ApiDocument = {
   /**
    * How many pages the Original has, each served by
    * `/api/documents/:hash/pages/:n`: one for an image, null when it isn't
-   * known — a type with no pages, or a PDF poppler couldn't read.
+   * known — a type with no pages, or a PDF the renderer couldn't read.
    */
   pages: number | null;
 };

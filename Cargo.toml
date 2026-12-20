@@ -19,9 +19,15 @@ base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 getrandom = "0.3"
 include_dir = "0.7"
+# Encodes the pages MuPDF draws as JPEGs, in pure Rust.
+jpeg-encoder = "0.7"
 indexmap = { version = "2", features = ["serde"] }
 libc = "0.2"
 mime_guess = "2"
+# Draws PDFs, built from source and linked in, so the binary needs no PDF
+# library on the system. MuPDF is AGPL, as Zayla is. Only PDFs are drawn, so
+# only the base-14 fonts a PDF may name without embedding are built in.
+mupdf = { version = "0.8", default-features = false, features = ["base14-fonts"] }
 percent-encoding = "2"
 regex = "1"
 # MCP over Streamable HTTP, served statelessly with JSON responses (ADR 0004).

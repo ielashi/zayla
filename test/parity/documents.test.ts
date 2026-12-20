@@ -282,7 +282,7 @@ test("a Document with nothing to draw has no thumbnail", async () => {
     });
     broken = await writeDocument(library, {
       filename: "broken.pdf",
-      content: "%PDF-1.4 nothing poppler can read",
+      content: "%PDF-1.4 nothing a renderer can read",
     });
   });
 

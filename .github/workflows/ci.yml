@@ -24,10 +24,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # pdftoppm / pdftotext, which the backend draws PDFs with; the harness exercises it.
-      - name: Install poppler
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
-
       - run: bun install --frozen-lockfile
 
       - name: Lint

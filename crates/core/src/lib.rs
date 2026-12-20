@@ -12,7 +12,7 @@
 //! - [`reading_languages`]: which of a Document's texts a user is shown.
 //! - [`auth`]: users, their sessions, passwords and passkeys, and `ZAYLA_URL`.
 //! - [`setup`]: claiming a Library with no user, guarded by the Setup code.
-//! - [`render`]: the renderer interface for PDFs, and poppler behind it.
+//! - [`render`]: the renderer interface for PDFs, and MuPDF behind it.
 //! - [`ingest`]: adding Documents, by content, and Deleting them.
 //! - [`document_edits`]: what the owner sets on a Document, the Owner's date.
 //! - [`appearances`]: the names a reading names, and when two spellings are one.
