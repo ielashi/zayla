@@ -1,8 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
 import { type FakeProvider, reading, startFakeProvider } from "./provider.ts";
 
@@ -10,13 +10,7 @@ let zayla: RunningZayla | null = null;
 let provider: FakeProvider | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await provider?.stop();
-  provider = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, provider, library]);
 
 /** Ask for the session user's Reading languages, as Settings does. */
 async function languagesOf(

@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { readdir, rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type ApiBrowse,
@@ -9,6 +9,7 @@ import {
   readYaml,
 } from "./archive.ts";
 import { type Backend, type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import {
   type DocumentSeed,
   newLibrary,
@@ -21,11 +22,7 @@ let zayla: RunningZayla | null = null;
 let library = "";
 let cookie = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 /** What a reading of one Document says about who it involves. */
 type Reading = Pick<DocumentSeed, "sender" | "receiver" | "people" | "date">;

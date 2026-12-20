@@ -1,8 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, SESSION_COOKIE, writeUser } from "./library.ts";
 import {
   PasskeyDevice,
@@ -17,11 +17,7 @@ const ZAYLA_URL = "https://zayla.example.com";
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 /** What `/api/auth/me` says about `cookie`. */
 async function me(zayla: RunningZayla, cookie: string) {

@@ -1,18 +1,15 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { type RunningZayla, reader, signIn, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, SESSION_COOKIE, writeUser } from "./library.ts";
 
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 const PASSWORD = "correct horse battery";
 

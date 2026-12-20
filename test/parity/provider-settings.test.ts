@@ -1,21 +1,15 @@
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeUser } from "./library.ts";
 
 let zayla: RunningZayla | null = null;
 let provider: ModelServer | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await provider?.stop();
-  provider = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, provider, library]);
 
 /** An OpenAI-compatible server that lists these models and records who asked. */
 type ModelServer = {
@@ -491,10 +485,7 @@ function startFakeOpenRouter(
 
 let openRouter: { url: string; stop: () => Promise<void> } | null = null;
 
-afterEach(async () => {
-  await openRouter?.stop();
-  openRouter = null;
-});
+putAwayAfterEach(() => [openRouter]);
 
 /**
  * A Library with one user, and the reader's server over it, reaching

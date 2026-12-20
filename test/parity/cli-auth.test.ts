@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
-import { readdir, rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { type RunningZayla, reader, signIn, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import {
   newLibrary,
   writeDocument,
@@ -14,11 +15,7 @@ import { PasskeyDevice } from "./passkey.ts";
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 const PASSWORD = "correct horse battery";
 

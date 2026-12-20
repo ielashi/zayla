@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { readdir, rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 import {
@@ -9,6 +9,7 @@ import {
   signIn,
   writer,
 } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, SESSION_COOKIE, writeUser } from "./library.ts";
 import { PasskeyDevice } from "./passkey.ts";
 import { type FakeProvider, startFakeProvider } from "./provider.ts";
@@ -17,13 +18,7 @@ let zayla: RunningZayla | null = null;
 let provider: FakeProvider | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await provider?.stop();
-  provider = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, provider, library]);
 
 /** How a Setup code is written: groups of four letters and digits. */
 const SETUP_CODE = /\b([A-Z0-9]{4}(?:-[A-Z0-9]{4})+)\b/;

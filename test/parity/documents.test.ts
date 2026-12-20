@@ -1,18 +1,15 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { browser, isJpeg, PIXEL, pdfOf } from "./archive.ts";
 import { type RunningZayla, reader } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
 
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 /** A server over a Library `seed` writes, and a browser signed in to it. */
 async function signedInOver(seed: (library: string) => Promise<void>) {

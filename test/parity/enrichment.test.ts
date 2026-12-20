@@ -1,8 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
 import {
   completion,
@@ -16,12 +16,10 @@ let zayla: RunningZayla | null = null;
 let providers: FakeProvider[] = [];
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await Promise.all(providers.map((p) => p.stop()));
+putAwayAfterEach(() => {
+  const left = [zayla, ...providers, library];
   providers = [];
-  await rm(library, { recursive: true, force: true });
+  return left;
 });
 
 /** A fake Provider, stopped after the test. */

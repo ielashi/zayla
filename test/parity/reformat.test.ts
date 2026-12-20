@@ -7,11 +7,12 @@
  * `reader`, this showed the previous version still reads a reformatted Library.
  */
 
-import { afterEach, expect, test } from "bun:test";
-import { readdir, rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { browser, PIXEL, pdfOf } from "./archive.ts";
 import { type RunningZayla, reader, signIn, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import {
   newLibrary,
   writeDocument,
@@ -22,11 +23,7 @@ import {
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 /** A Library with something in every kind of file, and the hashes of its Documents. */
 async function fullLibrary() {

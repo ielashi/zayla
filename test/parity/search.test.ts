@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { type ApiSearchHit, type Browser, browser } from "./archive.ts";
 import { type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import {
   type DocumentSeed,
   newLibrary,
@@ -14,11 +15,7 @@ import { reading, startFakeProvider } from "./provider.ts";
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 /**
  * A Library holding these Documents, filed in order a few milliseconds apart,

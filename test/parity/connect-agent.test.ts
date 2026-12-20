@@ -1,5 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -12,6 +11,7 @@ import {
   signIn,
   writer,
 } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import {
   newLibrary,
   writeDocument,
@@ -25,11 +25,7 @@ const ZAYLA_URL = "https://zayla.example.com";
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 async function start(options: ServerOptions = { zaylaUrl: ZAYLA_URL }) {
   library = await newLibrary();

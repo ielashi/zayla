@@ -1,8 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { connectedAgent } from "./agent.ts";
 import { type RunningZayla, reader } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
 
 const PASSWORD = "correct horse";
@@ -11,13 +11,7 @@ let zayla: RunningZayla | null = null;
 let agent: Client | null = null;
 let library = "";
 
-afterEach(async () => {
-  await agent?.close();
-  agent = null;
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [agent, zayla, library]);
 
 /**
  * A server over a Library `seed` writes into, with a user who reads in

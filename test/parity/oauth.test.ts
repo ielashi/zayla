@@ -5,11 +5,11 @@
  * disk. The flow itself, end to end, is in connect-agent.test.ts.
  */
 
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { type RunningZayla, reader, signIn, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeUser } from "./library.ts";
 
 /** The address the server is told it is opened at, which is not where the tests reach it. */
@@ -20,11 +20,7 @@ const PASSWORD = "correct horse battery";
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 /** A server over a Library whose one user signs in with PASSWORD. */
 async function start(backend = reader) {

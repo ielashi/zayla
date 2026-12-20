@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   readYaml,
 } from "./archive.ts";
 import { type Backend, type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
 import { completion, reading } from "./provider.ts";
 
@@ -17,11 +18,7 @@ let zayla: RunningZayla | null = null;
 let library = "";
 let cookie = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 /** A Library with one signed-in user, written by `seed`. */
 async function libraryWith(

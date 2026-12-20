@@ -1,6 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
 import { type RunningZayla, reader, signIn } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import {
   newLibrary,
   writeDocument,
@@ -11,11 +11,7 @@ import {
 let zayla: RunningZayla | null = null;
 let library = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await rm(library, { recursive: true, force: true });
-});
+putAwayAfterEach(() => [zayla, library]);
 
 test("a user written as a file signs in with their password and sees the Documents written beside them", async () => {
   library = await newLibrary();

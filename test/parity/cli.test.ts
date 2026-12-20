@@ -1,9 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browser, type Naming, PIXEL, pdfOf, readYaml } from "./archive.ts";
 import { type RunningZayla, reader, writer } from "./backend.ts";
+import { putAwayAfterEach } from "./cleanup.ts";
 import {
   newLibrary,
   writeDocument,
@@ -18,18 +19,7 @@ let holder: Bun.Subprocess | null = null;
 let library = "";
 let files = "";
 
-afterEach(async () => {
-  await zayla?.stop();
-  zayla = null;
-  await provider?.stop();
-  provider = null;
-  holder?.kill();
-  await holder?.exited;
-  holder = null;
-  await rm(library, { recursive: true, force: true });
-  if (files) await rm(files, { recursive: true, force: true });
-  files = "";
-});
+putAwayAfterEach(() => [zayla, provider, holder, library, files]);
 
 const sha256 = (bytes: string | Uint8Array) =>
   new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
