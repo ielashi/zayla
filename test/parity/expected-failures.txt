@@ -1,0 +1,46 @@
+# Parity tests the Rust backend fails, one per line. The list only shrinks:
+# remove a test's line once it passes. Regenerate with
+#   bun run parity:rust --update
+# See test/parity/README.md.
+test/parity/connect-agent.test.ts > /mcp without a token, or with one it never issued, is told where to get one
+test/parity/connect-agent.test.ts > a Connection's last use is recorded when it refreshes, and not on each call
+test/parity/connect-agent.test.ts > a client registers itself and is given a client id
+test/parity/connect-agent.test.ts > a client with no address to be sent back to, or a plain-HTTP one off this machine, is refused
+test/parity/connect-agent.test.ts > a client with one address needn't name it, at either step
+test/parity/connect-agent.test.ts > a connected agent's search finds Documents as their user reads them
+test/parity/connect-agent.test.ts > a refresh token buys new tokens, once
+test/parity/connect-agent.test.ts > a refresh token buys nothing for another client
+test/parity/connect-agent.test.ts > a refresh token outlives a restart, and what it buys reaches /mcp
+test/parity/connect-agent.test.ts > allowing creates a Connection in the user's file and sends the agent back with a code
+test/parity/connect-agent.test.ts > auth-reset leaves no Connection behind
+test/parity/connect-agent.test.ts > authorizing while signed out goes through sign-in and back to the approval page
+test/parity/connect-agent.test.ts > cancelling grants nothing and creates no Connection
+test/parity/connect-agent.test.ts > get_entity gives a Person's Name variants and their Documents by the part they played
+test/parity/connect-agent.test.ts > list_entities lists the Persons and Organizations with their number of Documents
+test/parity/connect-agent.test.ts > list_entities lists two names a Merge made one as one, counting each of their Documents once
+test/parity/connect-agent.test.ts > list_entities marks the Connection's user's Me, and not another user's
+test/parity/connect-agent.test.ts > removing a Connection cuts its agent off at once, and it can be approved again
+test/parity/connect-agent.test.ts > removing a Connection the user doesn't have, or no longer has, is not found
+test/parity/connect-agent.test.ts > the code buys a refresh token along with the access token
+test/parity/connect-agent.test.ts > the code with the wrong verifier buys nothing
+test/parity/connect-agent.test.ts > the code, with the right verifier, buys an access token, once
+test/parity/connect-agent.test.ts > the metadata names ZAYLA_URL as the issuer and its /mcp as the resource
+test/parity/connect-agent.test.ts > the web API lists the signed-in user's Connections and the address to give an agent
+test/parity/connect-agent.test.ts > without ZAYLA_URL, /mcp and the OAuth endpoints say connected apps are unavailable
+test/parity/connect-agent.test.ts > without ZAYLA_URL, the web API has no address for agents and no Connections
+test/parity/fake-provider.test.ts > a Document enriched by the Provider a user file points at is served with what it read
+test/parity/open-documents.test.ts > a Document still waiting to be read is reported as unread, not as empty
+test/parity/open-documents.test.ts > a prefix more than one Document's hash begins with names neither
+test/parity/open-documents.test.ts > an agent is given only tools that read, none that change the Library
+test/parity/open-documents.test.ts > each tool that opens a Document says plainly when no Document matches
+test/parity/open-documents.test.ts > get_document gives a Document's Enrichment, in its user's Reading languages, with where it came from
+test/parity/open-documents.test.ts > get_original gives an image as an image and a PDF as a file, each with its media type
+test/parity/open-documents.test.ts > get_transcription gives the text, and says when it is incomplete
+test/parity/open-documents.test.ts > list_documents lists Documents newest first, and within a date range when given one
+test/parity/passkey-device.test.ts > a passkey registered by someone signed in then signs them in
+test/parity/passkey-device.test.ts > a passkey written to the user file, in the format @simplewebauthn stores, signs its user in
+test/parity/passkey-device.test.ts > a synced passkey, stored as backed up, signs its user in
+test/parity/passkey-device.test.ts > an assertion from a passkey the Library doesn't know is refused
+test/parity/sign-in.test.ts > a user written as a file signs in with their password and sees the Documents written beside them
+test/parity/sign-in.test.ts > a written Transcription and naming are what the server serves
+test/parity/sign-in.test.ts > a wrong password is refused
