@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { parse } from "yaml";
 import {
+  type Backend,
   type RunningZayla,
   reader,
   type ServerOptions,
@@ -156,11 +157,14 @@ function authorizePath(
 
 /**
  * A server with a user who signs in with PASSWORD, over a Library `seed`
- * writes whatever else into, and an agent registered with it.
+ * writes whatever else into, and an agent registered with it. The server is
+ * `backend`: `reader` unless the test goes on to check what it wrote with
+ * another.
  */
 async function startWithAgent(
   seed?: (library: string) => Promise<unknown>,
   owner: { me?: number } = {},
+  backend: Backend = reader,
 ) {
   library = await newLibrary();
   const { id: userId } = await writeUser(library, {
@@ -169,7 +173,7 @@ async function startWithAgent(
     ...owner,
   });
   await seed?.(library);
-  zayla = await reader.start(library, { zaylaUrl: ZAYLA_URL });
+  zayla = await backend.start(library, { zaylaUrl: ZAYLA_URL });
   const client = (await (await register(zayla.url)).json()) as {
     client_id: string;
   };
@@ -247,7 +251,11 @@ test("authorizing while signed out goes through sign-in and back to the approval
 });
 
 test("cancelling grants nothing and creates no Connection", async () => {
-  const { zayla, userId, clientId } = await startWithAgent();
+  const { zayla, userId, clientId } = await startWithAgent(
+    undefined,
+    {},
+    writer,
+  );
 
   const back = await answerApproval(
     zayla,
@@ -261,7 +269,11 @@ test("cancelling grants nothing and creates no Connection", async () => {
 });
 
 test("allowing creates a Connection in the user's file and sends the agent back with a code", async () => {
-  const { zayla, userId, clientId } = await startWithAgent();
+  const { zayla, userId, clientId } = await startWithAgent(
+    undefined,
+    {},
+    writer,
+  );
 
   const back = await answerApproval(zayla, clientId, pkce().challenge, "allow");
   expect(back.searchParams.get("code")).toEqual(expect.any(String));
@@ -582,13 +594,17 @@ test("a refresh token outlives a restart, and what it buys reaches /mcp", async 
     zayla: before,
     userId,
     clientId,
-  } = await startWithAgent(async (library) => {
-    await writeDocument(library, {
-      filename: "bill.pdf",
-      content: "an electricity bill",
-      title: "Electricity bill",
-    });
-  });
+  } = await startWithAgent(
+    async (library) => {
+      await writeDocument(library, {
+        filename: "bill.pdf",
+        content: "an electricity bill",
+        title: "Electricity bill",
+      });
+    },
+    {},
+    writer,
+  );
   const first = await connectAgentTokens(before, clientId);
   await before.stop();
   zayla = await reader.start(library, { zaylaUrl: ZAYLA_URL });
@@ -614,7 +630,11 @@ test("a refresh token outlives a restart, and what it buys reaches /mcp", async 
 });
 
 test("a Connection's last use is recorded when it refreshes, and not on each call", async () => {
-  const { zayla, userId, clientId } = await startWithAgent();
+  const { zayla, userId, clientId } = await startWithAgent(
+    undefined,
+    {},
+    writer,
+  );
   const first = await connectAgentTokens(zayla, clientId);
   const lastUsed = async () =>
     ((await connectionsInFile(userId))[0] as { last_used_at?: string })
@@ -724,7 +744,11 @@ async function mcpAnswers(zayla: RunningZayla, token: string) {
 }
 
 test("removing a Connection cuts its agent off at once, and it can be approved again", async () => {
-  const { zayla, userId, clientId } = await startWithAgent();
+  const { zayla, userId, clientId } = await startWithAgent(
+    undefined,
+    {},
+    writer,
+  );
   const tokens = await connectAgentTokens(zayla, clientId);
   expect(await mcpAnswers(zayla, tokens.access_token)).toBe(true);
   const session = await signIn(zayla, PASSWORD);
@@ -770,7 +794,11 @@ test("removing a Connection the user doesn't have, or no longer has, is not foun
 });
 
 test("auth-reset leaves no Connection behind", async () => {
-  const { zayla: before, userId, clientId } = await startWithAgent();
+  const {
+    zayla: before,
+    userId,
+    clientId,
+  } = await startWithAgent(undefined, {}, writer);
   const tokens = await connectAgentTokens(before, clientId);
   await before.stop();
 
