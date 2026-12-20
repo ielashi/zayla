@@ -22,6 +22,7 @@ use zayla_core::Library;
 
 pub mod documents;
 pub mod frontend;
+pub mod search;
 pub mod session;
 mod state;
 
@@ -31,6 +32,7 @@ pub use state::AppState;
 pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(documents::routes())
+        .merge(search::routes())
         .merge(frontend::routes())
         .fallback(frontend::not_found)
         .with_state(state)

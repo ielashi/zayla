@@ -56,6 +56,21 @@ pub fn page_count_path(root: &Path, hash: &str) -> PathBuf {
     derived_dir(root, hash).join("pages.txt")
 }
 
+/// A PDF's thumbnail, once drawn.
+pub fn thumbnail_path(root: &Path, hash: &str) -> PathBuf {
+    derived_dir(root, hash).join("thumb.jpg")
+}
+
+/// Page `n` (from 1) of a PDF, once drawn.
+pub fn page_path(root: &Path, hash: &str, n: u32) -> PathBuf {
+    derived_dir(root, hash).join(format!("page-{n}.jpg"))
+}
+
+/// The search index, built from the Documents and safe to delete.
+pub fn search_index_path(root: &Path) -> PathBuf {
+    root.join("derived").join("search.db")
+}
+
 /// The one-writer lock.
 pub fn lock_path(root: &Path) -> PathBuf {
     root.join("lock.yaml")

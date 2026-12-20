@@ -33,6 +33,8 @@ pub struct Library {
     root: PathBuf,
     pub(crate) documents: BTreeMap<String, Document>,
     pub(crate) users: BTreeMap<String, User>,
+    /// The search index, opened by the first search (see [`crate::search`]).
+    pub(crate) search: Option<crate::search::SearchIndex>,
     _lock: Option<WriterLock>,
 }
 
@@ -81,8 +83,14 @@ impl Library {
             root,
             documents,
             users,
+            search: None,
             _lock: lock,
         })
+    }
+
+    /// Whether this is the Library's one writer.
+    pub fn is_writer(&self) -> bool {
+        self._lock.is_some()
     }
 
     /// The folder the Library is in.

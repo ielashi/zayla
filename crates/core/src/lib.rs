@@ -24,5 +24,6 @@ pub mod library;
 pub mod lock;
 pub mod reading_languages;
 pub mod render;
+pub mod search;
 
 pub use library::{Library, OpenError};

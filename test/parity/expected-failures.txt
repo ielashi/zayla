@@ -65,7 +65,6 @@ test/parity/connect-agent.test.ts > without ZAYLA_URL, the web API has no addres
 test/parity/document-changes.test.ts > a Deleted Document leaves the Library: nothing lists, opens, draws or finds it
 test/parity/document-changes.test.ts > a Document Deleted while it was being read answers not found, and stays Deleted
 test/parity/document-changes.test.ts > a Document not yet read can be given an Owner's date
-test/parity/document-changes.test.ts > a Document with a Transcription left over from before it was Deleted is filed without it
 test/parity/document-changes.test.ts > a file added again after its Delete is a new Document, not a copy of the old one
 test/parity/document-changes.test.ts > a file's type is read from what it holds, not its name
 test/parity/document-changes.test.ts > adding a Document again restores an Original lost out of band
@@ -88,15 +87,6 @@ test/parity/document-changes.test.ts > deleting requires a session
 test/parity/document-changes.test.ts > setting an Owner's date requires a session
 test/parity/document-changes.test.ts > several files are added in one go, each answered in order
 test/parity/document-changes.test.ts > the same content added twice is one Document, under the name it was first added as
-test/parity/documents.test.ts > a PDF's thumbnail is a JPEG, and an image's is the image itself
-test/parity/documents.test.ts > a Transcription is served as text, exactly as written, and is not found when there is none
-test/parity/documents.test.ts > a page and a thumbnail are drawn once: asked for again, they are served without the Original
-test/parity/documents.test.ts > an SVG already in the Library runs nothing at pages/1
-test/parity/documents.test.ts > an SVG already in the Library runs nothing at thumb
-test/parity/documents.test.ts > an image's one page is its Original
-test/parity/documents.test.ts > each page of a PDF is served as a JPEG, and nothing past them
-test/parity/documents.test.ts > what has been drawn is disposable: with derived/ deleted, pages are drawn again
-test/parity/documents.test.ts > without a session, nothing about a Document is given
 test/parity/enrichment.test.ts > a Document filed with no Provider waits to be read, rather than failing
 test/parity/enrichment.test.ts > a Document is read by the Provider its user chose, and records which model read it, where and when
 test/parity/enrichment.test.ts > a Document is read by the Provider of the user who asked, with that user's key
@@ -225,24 +215,8 @@ test/parity/reading-languages.test.ts > a user reads in English until they choos
 test/parity/reading-languages.test.ts > each user's Reading languages are their own
 test/parity/reading-languages.test.ts > removing a Reading language discards nothing: search still finds what was written in it
 test/parity/search.test.ts > Best match ranks by the date the owner set, not the one the Enrichment read
-test/parity/search.test.ts > Best match ranks by where the terms were found, then newest first
-test/parity/search.test.ts > a Document filed while no server ran is found, and one removed is not
-test/parity/search.test.ts > a Document found only through its Transcription shows the passage that matched
-test/parity/search.test.ts > a Document not yet read is found by its filename
-test/parity/search.test.ts > a Document ranks by its weakest term, so one term found only in the body pulls it down
-test/parity/search.test.ts > a Document whose file changed while no server ran is found by what its file says
-test/parity/search.test.ts > a query's terms may each match somewhere different, but all must match
-test/parity/search.test.ts > a snippet keeps its match even inside a word longer than the snippet
-test/parity/search.test.ts > a term shorter than three letters still matches
-test/parity/search.test.ts > a title in a language the reader doesn't read still finds the Document
-test/parity/search.test.ts > a word only the Transcription holds finds the Document
-test/parity/search.test.ts > an empty query finds nothing, and so does a missing one
-test/parity/search.test.ts > everything a Document was read as finds it: summary, keywords, parties and people
 test/parity/search.test.ts > reading a Document again replaces what it can be found by
-test/parity/search.test.ts > searching requires a session
-test/parity/search.test.ts > terms match by substring, ignoring case and accents on both sides
 test/parity/search.test.ts > the Documents carry what each of the six sort orders sorts by
-test/parity/search.test.ts > the search index is Derived: deleted, it is rebuilt and finds and ranks the same
 test/parity/setup.test.ts > OpenRouter chosen in Setup has Zero retention, and its models are listed with it
 test/parity/setup.test.ts > Setup closes once a user exists, and a Library started with one prints no code
 test/parity/setup.test.ts > Setup refuses Reading languages that aren't 1 to 4 codes, and creates nobody
