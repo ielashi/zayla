@@ -1,4 +1,4 @@
 [tools]
 bun = "1.3.11"
 just = "1.38.0"
-rust = "1.100.0"
+rust = { version = "1.100.0", components = "rustfmt,clippy" }
