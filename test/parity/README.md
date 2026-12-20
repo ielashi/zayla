@@ -50,6 +50,7 @@ helpers each live in their own module:
 | `provider.ts` | `startFakeProvider`, an OpenAI-compatible `/v1/chat/completions` and `/v1/models`, recording requests; `reading(…)` builds a model's answer. |
 | `passkey.ts` | `PasskeyDevice`, a software authenticator (`register`, `assert`, `stored`), and `signInWithPasskey`. |
 | `agent.ts` | `connectedAgent`, an MCP client connected through the whole OAuth flow. |
+| `archive.ts` | Files to add (`PIXEL`, `pdfOf`), `isJpeg`, `browser` (a signed-in browser's calls: `documents`, `upload`, `browse`, `entity`, `search`, `send`), `readYaml` and the API's types. |
 
 Change the Library through `writer` and check it through `reader`, so the
 cross pairings test that each backend reads what the other wrote. A test that
