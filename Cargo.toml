@@ -59,3 +59,7 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Release binaries are shipped standalone, so they leave out debug symbols.
+[profile.release]
+strip = true

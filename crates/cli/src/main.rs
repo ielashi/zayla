@@ -11,6 +11,7 @@ mod archive;
 mod auth;
 mod enrich;
 mod entities;
+mod healthcheck;
 mod open;
 mod reformat;
 mod serve;
@@ -42,6 +43,9 @@ Usage:
   zayla unmerge <a>      Take a merge back, restoring both names
   zayla delete <hash>    Remove a document (catalog row + original + derived)
   zayla serve [<port>]   Serve the gallery UI + library data (default port 3000)
+  zayla healthcheck [<port>]
+                             Exit 0 if the server on this machine answers on the
+                             port (as serve picks it), for a container health check
   zayla auth-list        Show registered users, passkey counts and who has a password
   zayla auth-password [<username>]
                              Set a user's password (recover a forgotten one).
@@ -88,6 +92,7 @@ fn main() -> ExitCode {
         Some("merge") => entities::merge(rest),
         Some("unmerge") => entities::unmerge(rest),
         Some("serve") => serve::run(rest.first().cloned()),
+        Some("healthcheck") => healthcheck::run(rest.first().cloned()),
         Some("auth-list") => auth::list(),
         Some("auth-password") => auth::password(rest),
         Some("auth-reset") => auth::reset(),

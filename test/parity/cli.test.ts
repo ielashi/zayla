@@ -741,3 +741,20 @@ test("the server refuses to start while a command changes the Library", async ()
 
   await expect(writer.start(library)).rejects.toThrow();
 });
+
+// ---- healthcheck ------------------------------------------------------------------
+
+test("healthcheck succeeds while the server answers on the port, and fails once it has stopped", async () => {
+  library = await newLibrary();
+  zayla = await writer.start(library);
+  const port = new URL(zayla.url).port;
+
+  const healthy = await reader.run(library, ["healthcheck", port]);
+  expect(healthy.exitCode).toBe(0);
+
+  await zayla.stop();
+  zayla = null;
+  const unhealthy = await reader.run(library, ["healthcheck", port]);
+  expect(unhealthy.exitCode).toBe(1);
+  expect(unhealthy.stderr).toContain(port);
+});
