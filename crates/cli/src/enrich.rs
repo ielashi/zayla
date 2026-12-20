@@ -69,7 +69,7 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
         None => library
             .list_documents()
             .into_iter()
-            .filter(|d| matches!(d.file.status.as_str(), "imported" | "needs_ocr"))
+            .filter(|d| d.file.status.is_unread())
             .map(|d| d.hash.clone())
             .collect(),
     };

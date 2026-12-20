@@ -3,6 +3,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use zayla_core::files;
+use zayla_core::files::document::Status;
 use zayla_core::library::Document;
 
 use crate::text::{pad_end, reading_languages, thousands, title_for};
@@ -56,7 +57,7 @@ pub fn list() -> Result<(), Failure> {
         println!(
             "{}  {}  {}  {}",
             d.hash,
-            pad_end(&d.file.status, 10),
+            pad_end(d.file.status.as_str(), 10),
             d.file.added_at,
             title_for(d, &languages)
         );
@@ -115,11 +116,11 @@ fn print_document(d: &Document, languages: &[String]) {
             thousands(file.bytes)
         ),
     );
-    row("status", &file.status);
+    row("status", file.status.as_str());
     row("added", &file.added_at);
 
-    match file.status.as_str() {
-        "enriched" => {
+    match file.status {
+        Status::Enriched => {
             println!();
             row("date", d.date().unwrap_or("—"));
             row("languages", &list(&file.languages));
@@ -147,7 +148,7 @@ fn print_document(d: &Document, languages: &[String]) {
                 ),
             );
         }
-        "needs_ocr" => println!(
+        Status::NeedsOcr => println!(
             "\n  (flagged for a vision pass before the pipeline went vision-only — re-run: zayla enrich {short})"
         ),
         _ => println!("\n  (not enriched yet — run: zayla enrich {short})"),

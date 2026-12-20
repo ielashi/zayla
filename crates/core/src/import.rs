@@ -6,7 +6,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::files::document::DocumentFile;
+use crate::files::document::{DocumentFile, Status};
 use crate::files::{self};
 use crate::library::{Document, Library};
 
@@ -201,7 +201,7 @@ impl Library {
             ext,
             mime,
             bytes: info.len(),
-            status: "imported".into(),
+            status: Status::Imported,
             added_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             ..DocumentFile::default()
         };

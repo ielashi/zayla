@@ -420,11 +420,6 @@ fn party_out(party: Option<&Party>) -> Value {
     }
 }
 
-/// Whether a Document is still waiting to be read by a model.
-fn is_unread(document: &Document) -> bool {
-    matches!(document.file.status.as_str(), "imported" | "needs_ocr")
-}
-
 /// A Document's title as a user reading in `languages` is shown it, until it is read null.
 fn title(document: &Document, languages: &[String]) -> Value {
     document
@@ -536,7 +531,7 @@ fn document_out(library: &Library, document: &Document, languages: &[String]) ->
         "hash": document.hash,
         "filename": f.filename,
         "mediaType": f.mime,
-        "unread": is_unread(document),
+        "unread": document.file.status.is_unread(),
         "title": shown.map(|t| t.title.as_str()),
         "summary": shown.map(|t| t.summary.as_str()).filter(|s| !s.is_empty()),
         "texts": texts,
@@ -652,7 +647,7 @@ fn list_documents(
                 "date": d.date(),
                 "sender": party_out(d.file.sender.as_ref()),
                 "receiver": party_out(d.file.receiver.as_ref()),
-                "unread": is_unread(d),
+                "unread": d.file.status.is_unread(),
             })
         })
         .collect();

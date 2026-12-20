@@ -21,7 +21,9 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use crate::files;
-use crate::files::document::{Deadline, Enrichment, Party, TranscriptionProvenance, WrittenText};
+use crate::files::document::{
+    Deadline, Enrichment, Party, Status, TranscriptionProvenance, WrittenText,
+};
 use crate::library::Library;
 use crate::provider::{JsonBody, SavedProvider, unreachable};
 use crate::reading_languages::{js_string, language_name};
@@ -557,7 +559,7 @@ impl Library {
         }
         let mut file = document.file.clone();
         let m = reading.fields;
-        file.status = "enriched".into();
+        file.status = Status::Enriched;
         file.texts = m.texts;
         file.people = Some(m.people);
         file.date = m.date;

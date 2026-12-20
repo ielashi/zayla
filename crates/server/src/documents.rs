@@ -68,7 +68,7 @@ impl ApiDocument {
             ext: f.ext.clone(),
             bytes: f.bytes,
             added_at: f.added_at.clone(),
-            status: f.status.clone(),
+            status: f.status.as_str().to_owned(),
             title: shown.map(|t| t.title.clone()),
             people: f.people.clone().unwrap_or_default(),
             date: d.date().map(str::to_owned),

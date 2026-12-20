@@ -16,9 +16,7 @@ pub struct DocumentFile {
     #[serde(default = "octet_stream")]
     pub mime: String,
     pub bytes: u64,
-    /// `imported`, `enriched`, or the legacy `needs_ocr`.
-    #[serde(default = "imported")]
-    pub status: String,
+    pub status: Status,
     /// When it was added, ISO-8601 in UTC.
     pub added_at: String,
     /// Its title and summary by uppercase language code, in the order written.
@@ -56,8 +54,54 @@ fn octet_stream() -> String {
     "application/octet-stream".into()
 }
 
-fn imported() -> String {
-    "imported".into()
+/// Where a Document is in being read. Its file holds it as a word; a word
+/// this backend doesn't know is kept as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum Status {
+    /// Filed, waiting to be read.
+    #[default]
+    Imported,
+    /// Read by a model: it has an Enrichment.
+    Enriched,
+    /// Flagged for a vision pass before reading went vision-only; waiting to
+    /// be read, like [`Status::Imported`].
+    NeedsOcr,
+    Other(String),
+}
+
+impl Status {
+    /// The word the file holds.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Status::Imported => "imported",
+            Status::Enriched => "enriched",
+            Status::NeedsOcr => "needs_ocr",
+            Status::Other(word) => word,
+        }
+    }
+
+    /// Whether the Document is still waiting to be read by a model.
+    pub fn is_unread(&self) -> bool {
+        matches!(self, Status::Imported | Status::NeedsOcr)
+    }
+}
+
+impl From<String> for Status {
+    fn from(word: String) -> Self {
+        match word.as_str() {
+            "imported" => Status::Imported,
+            "enriched" => Status::Enriched,
+            "needs_ocr" => Status::NeedsOcr,
+            _ => Status::Other(word),
+        }
+    }
+}
+
+impl From<Status> for String {
+    fn from(status: Status) -> Self {
+        status.as_str().to_owned()
+    }
 }
 
 /// A title and summary in one language.
@@ -119,4 +163,21 @@ pub struct TranscriptionProvenance {
 pub struct OwnerFields {
     /// Their date, `yyyy-mm-dd`, or none for "this Document has no date".
     pub date: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_status_is_kept_in_its_own_word_even_one_this_backend_does_not_know() {
+        for word in ["imported", "enriched", "needs_ocr", "queued"] {
+            let file: DocumentFile = serde_norway::from_str(&format!("status: {word}\n")).unwrap();
+            assert_eq!(file.status.as_str(), word);
+            let written = serde_norway::to_string(&file).unwrap();
+            assert!(written.contains(&format!("status: {word}\n")), "{written}");
+        }
+        let missing: DocumentFile = serde_norway::from_str("filename: a.pdf\n").unwrap();
+        assert_eq!(missing.status, Status::Imported);
+    }
 }
