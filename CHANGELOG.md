@@ -2,7 +2,8 @@
 
 Notable changes to Zayla, newest first. Versions follow
 [Semantic Versioning](https://semver.org), and each one is published as a
-Docker image at `ghcr.io/ielashi/zayla`.
+Docker image at `ghcr.io/ielashi/zayla` and, from the Rust rewrite on, as
+standalone binaries on GitHub Releases.
 
 ## [Unreleased]
 
@@ -15,7 +16,9 @@ again, no app to reconnect.
 
 - **Pull the new image and restart.** `LIBRARY_DIR`, `PORT`, `ZAYLA_URL`, the
   `/data` volume, uid 1000 and the health check are as they were. The image is
-  much smaller: it no longer carries Bun or `node_modules`.
+  much smaller: it is the `zayla` binary on a distroless base, with no Bun,
+  `node_modules`, poppler or shell. `docker exec zayla sh` no longer works;
+  `docker exec zayla zayla <command>` does.
 - **Optionally, run `zayla reformat` once**, with Zayla stopped. The new
   version writes the Library's YAML files with small differences in formatting
   (quoting, for example), never in meaning, and only when it changes a file.
@@ -40,12 +43,20 @@ again, no app to reconnect.
   fingerprint or Face ID. The browser used to be asked for it as preferred;
   now it is asked for it as required. Zayla already refused a sign-in without
   it, so every passkey that signs in today keeps working.
-- The Docker image runs a single `zayla` binary on Debian, with poppler for
-  drawing PDFs.
+- **PDFs are drawn with MuPDF**, built into Zayla, instead of poppler, which
+  no longer needs installing. New thumbnails and page images may differ a
+  little in their pixels; ones already drawn are kept until `derived/` is
+  deleted.
+- The Docker image is a single, statically linked `zayla` binary on
+  distroless, and its health check is `zayla healthcheck`.
 
 ### Added
 
 - `zayla reformat` rewrites every Library file the way this version writes it.
+- **Standalone binaries** for macOS (Apple silicon) and Linux (amd64 and arm64)
+  are attached to each GitHub Release: Zayla without Docker, in one file with
+  nothing else to install.
+- `zayla healthcheck [<port>]` exits 0 when the server on this machine answers.
 
 ## [0.4.0] - 2026-12-20
 
