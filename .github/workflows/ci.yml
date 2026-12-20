@@ -57,3 +57,16 @@ jobs:
       # Checked against test/parity/expected-failures.txt, which may only shrink.
       - name: Parity harness (Rust backend)
         run: bun run parity:rust
+
+      # Each backend reads the Library the other wrote (ADR 0005's cutover).
+      - name: Parity harness (TypeScript writes, Rust reads)
+        run: bun run parity
+        env:
+          PARITY_READER_SERVER: ${{ github.workspace }}/target/debug/zayla serve
+          PARITY_READER_CLI: ${{ github.workspace }}/target/debug/zayla
+
+      - name: Parity harness (Rust writes, TypeScript reads)
+        run: bun run parity
+        env:
+          PARITY_WRITER_SERVER: ${{ github.workspace }}/target/debug/zayla serve
+          PARITY_WRITER_CLI: ${{ github.workspace }}/target/debug/zayla
