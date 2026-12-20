@@ -12,6 +12,7 @@ mod auth;
 mod enrich;
 mod entities;
 mod open;
+mod reformat;
 mod serve;
 mod text;
 
@@ -46,6 +47,8 @@ Usage:
                              Set a user's password (recover a forgotten one).
                              Passkeys, sessions and Me are left as they are
   zayla auth-reset       Remove all users, passkeys & sessions (recover a lost passkey)
+  zayla reformat         Rewrite every library file the way this version writes it,
+                             leaving what each says as it is
 
 A person or organization is named by an id as `entities` prints it (#4, or just 4)
 or by any spelling the library has seen it under.
@@ -54,8 +57,8 @@ The library lives at ./library (override with LIBRARY_DIR). Passkeys are offered
 once ZAYLA_URL names the address Zayla is opened at, e.g. https://zayla.example.com.
 
 One process changes the library at a time. While the server runs, the commands
-that change it (import, enrich, merge, unmerge, delete, auth-password and
-auth-reset) refuse; the ones that only read (show, list, entities, auth-list)
+that change it (import, enrich, merge, unmerge, delete, auth-password,
+auth-reset and reformat) refuse; the ones that only read (show, list, entities, auth-list)
 work as usual.
 
 Enrichment sends each document to a Provider: a server speaking the
@@ -88,6 +91,7 @@ fn main() -> ExitCode {
         Some("auth-list") => auth::list(),
         Some("auth-password") => auth::password(rest),
         Some("auth-reset") => auth::reset(),
+        Some("reformat") => reformat::run(),
         None | Some("help" | "-h" | "--help") => {
             println!("{USAGE}");
             Ok(())

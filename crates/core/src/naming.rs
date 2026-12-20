@@ -184,7 +184,7 @@ impl Naming {
         naming
     }
 
-    fn to_file(&self) -> NamingFile {
+    pub(crate) fn to_file(&self) -> NamingFile {
         let mut sorted: Vec<&EntityRecord> = self.entities.values().collect();
         sorted.sort_by_key(|e| e.id);
         let of = |kind: EntityKind| -> Vec<EntityFile> {

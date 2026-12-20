@@ -21,6 +21,7 @@
 //! - [`provider`]: each user's Provider, and the models an address offers.
 //! - [`enrichment`]: a Document read by a model at a Provider, and filed.
 //! - [`connections`]: the agents each user let read the Library, and their refresh tokens.
+//! - [`reformat`]: rewriting every Library file the way this backend writes it.
 
 pub mod appearances;
 pub mod auth;
@@ -37,6 +38,7 @@ pub mod lock;
 pub mod naming;
 pub mod provider;
 pub mod reading_languages;
+pub mod reformat;
 pub mod render;
 pub mod search;
 pub mod setup;
