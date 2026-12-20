@@ -5,10 +5,11 @@
 //!
 //! - [`session`]: the gate, which reads the session cookie for the signed-in user.
 //! - [`documents`]: `/api/documents` and what hangs off a Document.
+//! - [`provider`]: each user's Provider and Reading languages, and having a Document read.
 //! - [`frontend`]: the embedded frontend, and the not-found answers.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `entities` (Persons, Organizations, Merges and Me), `provider`, `auth`
+//! `entities` (Persons, Organizations, Merges and Me), `auth`
 //! (passwords and passkeys), `setup`, `connections`, `oauth` and `mcp`.
 
 use std::future::Future;
@@ -22,6 +23,7 @@ use zayla_core::Library;
 
 pub mod documents;
 pub mod frontend;
+pub mod provider;
 pub mod session;
 mod state;
 
@@ -31,6 +33,7 @@ pub use state::AppState;
 pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(documents::routes())
+        .merge(provider::routes())
         .merge(frontend::routes())
         .fallback(frontend::not_found)
         .with_state(state)

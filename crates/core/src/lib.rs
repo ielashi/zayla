@@ -12,17 +12,22 @@
 //! - [`reading_languages`]: which of a Document's texts a user is shown.
 //! - [`auth`]: users' sessions (and, later, passwords and passkeys).
 //! - [`render`]: the renderer interface for PDFs, and poppler behind it.
+//! - [`provider`]: each user's Provider, and the models an address offers.
+//! - [`enrichment`]: a Document read by a model at a Provider, and filed.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `naming` (Persons, Organizations and Merges), `enrichment`, `ingest`
+//! `naming` (Persons, Organizations and Merges), `ingest`
 //! (adding and deleting Documents), `setup` and `connections`.
 
 pub mod auth;
 pub mod documents;
+pub mod enrichment;
 pub mod files;
 pub mod library;
 pub mod lock;
+pub mod provider;
 pub mod reading_languages;
 pub mod render;
+mod users;
 
 pub use library::{Library, OpenError};
