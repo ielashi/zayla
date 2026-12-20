@@ -1,10 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
+import { type RunningZayla, reader, signIn } from "./backend.ts";
 import {
   newLibrary,
-  type RunningZayla,
-  signIn,
-  startZayla,
   writeDocument,
   writeNaming,
   writeUser,
@@ -31,7 +29,7 @@ test("a user written as a file signs in with their password and sees the Documen
     filename: "invoice.png",
     content: "an invoice",
   });
-  zayla = await startZayla(library);
+  zayla = await reader.start(library);
 
   const listed = await fetch(`${zayla.url}/api/documents`, {
     headers: { Cookie: await signIn(zayla, "correct horse") },
@@ -55,7 +53,7 @@ test("a user written as a file signs in with their password and sees the Documen
 test("a wrong password is refused", async () => {
   library = await newLibrary();
   await writeUser(library, { username: "owner", password: "correct horse" });
-  zayla = await startZayla(library);
+  zayla = await reader.start(library);
 
   const signingIn = await fetch(`${zayla.url}/api/auth/password/login`, {
     method: "POST",
@@ -78,7 +76,7 @@ test("a written Transcription and naming are what the server serves", async () =
   await writeNaming(library, {
     people: [{ id: 7, name: "Jane Doe", variants: ["Jane Doe", "J. Doe"] }],
   });
-  zayla = await startZayla(library);
+  zayla = await reader.start(library);
   const session = await signIn(zayla, "correct horse");
 
   const transcription = await fetch(

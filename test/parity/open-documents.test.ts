@@ -2,13 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { connectedAgent } from "./agent.ts";
-import {
-  newLibrary,
-  type RunningZayla,
-  startZayla,
-  writeDocument,
-  writeUser,
-} from "./library.ts";
+import { type RunningZayla, reader } from "./backend.ts";
+import { newLibrary, writeDocument, writeUser } from "./library.ts";
 
 const PASSWORD = "correct horse";
 
@@ -39,7 +34,9 @@ async function agentOver(
     readingLanguages,
   });
   await seed(library);
-  zayla = await startZayla(library, { zaylaUrl: "https://zayla.example.com" });
+  zayla = await reader.start(library, {
+    zaylaUrl: "https://zayla.example.com",
+  });
   agent = await connectedAgent(zayla, PASSWORD);
   return agent;
 }

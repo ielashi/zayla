@@ -1,13 +1,8 @@
 /**
- * A harness for testing Zayla from outside: a test writes the Library it needs
- * as files, in the shapes ADR 0003 describes, starts the server over that
- * folder, and talks to it over HTTP alone. Nothing here calls into Zayla's own
- * code, so the same tests can check any server that keeps a Library the same
- * way and is started the same way: `SERVER_COMMAND` followed by a port (0 for
- * one the system picks), with the Library's folder in `LIBRARY_DIR`, printing
- * the address it serves at as the first URL on its standard output, and
- * stopping on SIGTERM. The address it is opened at, when a test names one, is
- * in `ZAYLA_URL`.
+ * The Library fixture writer: a test writes the Library it needs as files, in
+ * the shapes ADR 0003 describes, before starting a backend over it. Nothing
+ * here calls into Zayla's own code, so the files are what any backend that
+ * keeps a Library the same way has to read.
  */
 
 import { mkdtemp } from "node:fs/promises";
@@ -15,128 +10,9 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { stringify } from "yaml";
 
-/** How to run a command over the Library at `LIBRARY_DIR`. */
-const ZAYLA_COMMAND = [
-  "bun",
-  // The tests name everything the server reads; a developer's .env mustn't.
-  "--no-env-file",
-  join(import.meta.dir, "..", "src", "cli.ts"),
-];
-
-/** How to start a server for the Library at `LIBRARY_DIR`, on the port given last. */
-const SERVER_COMMAND = [...ZAYLA_COMMAND, "serve"];
-
-/**
- * Run one of the server's commands over the Library at `library`, answering
- * its prompts with `input`. Returns its exit code.
- */
-export async function runCommand(
-  library: string,
-  args: string[],
-  input = "",
-): Promise<number> {
-  const proc = Bun.spawn([...ZAYLA_COMMAND, ...args], {
-    env: { PATH: process.env.PATH, LIBRARY_DIR: library },
-    stdin: new TextEncoder().encode(input),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return proc.exited;
-}
-
-/** A server a test started, at `url` (no trailing slash), until it is stopped. */
-export type RunningZayla = { url: string; stop: () => Promise<void> };
-
 /** A new, empty Library folder. */
 export function newLibrary(): Promise<string> {
   return mkdtemp(join(tmpdir(), "zayla-library-"));
-}
-
-/** How a test sets up the server beyond its Library. */
-export type ServerOptions = {
-  /** The address the server is told it is opened at; unset by default. */
-  zaylaUrl?: string;
-};
-
-/**
- * Start the server over the Library at `library` on a port the system picks,
- * once it says where it is listening.
- */
-export async function startZayla(
-  library: string,
-  options: ServerOptions = {},
-): Promise<RunningZayla> {
-  const proc = Bun.spawn([...SERVER_COMMAND, "0"], {
-    env: {
-      PATH: process.env.PATH,
-      LIBRARY_DIR: library,
-      ...(options.zaylaUrl ? { ZAYLA_URL: options.zaylaUrl } : {}),
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const stop = async () => {
-    proc.kill("SIGTERM");
-    // One that won't stop isn't left holding the test until it times out.
-    const timer = setTimeout(() => proc.kill("SIGKILL"), 5000);
-    await proc.exited;
-    clearTimeout(timer);
-  };
-  try {
-    return { url: await listeningAt(proc.stdout), stop };
-  } catch (err) {
-    proc.kill("SIGKILL");
-    const stderr = await new Response(proc.stderr).text();
-    throw new Error(`${(err as Error).message}\n${stderr}`);
-  }
-}
-
-/**
- * The address the server says it serves at, read from its output. What it
- * prints after is read and dropped, so the pipe never fills or closes on it.
- */
-async function listeningAt(
-  output: ReadableStream<Uint8Array<ArrayBuffer>>,
-): Promise<string> {
-  const reader = output.getReader();
-  const decoder = new TextDecoder();
-  let seen = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done)
-      throw new Error(
-        `the server stopped before it said where it listens:\n${seen}`,
-      );
-    seen += decoder.decode(value, { stream: true });
-    const url = seen.match(/https?:\/\/\S+/)?.[0];
-    if (url) {
-      void drain(reader);
-      return url.replace(/\/$/, "");
-    }
-  }
-}
-
-async function drain(reader: { read(): Promise<{ done: boolean }> }) {
-  while (!(await reader.read()).done) {}
-}
-
-/**
- * Sign in to `zayla` with a password over HTTP. Returns the `Cookie` header
- * that carries the session.
- */
-export async function signIn(
-  zayla: RunningZayla,
-  password: string,
-): Promise<string> {
-  const res = await fetch(`${zayla.url}/api/auth/password/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password }),
-  });
-  const session = res.headers.get("Set-Cookie")?.split(";")[0];
-  if (!res.ok || !session)
-    throw new Error(`signing in was refused: ${res.status}`);
-  return session;
 }
 
 /** A Document as a test describes it; anything left out is as an unread Import leaves it. */
@@ -281,36 +157,107 @@ export async function writeNaming(
   );
 }
 
+/** The cookie a browser holds a session in. */
+export const SESSION_COOKIE = "zayla_session";
+
 /**
- * Write a user who signs in with `password`, under `users/<id>.yaml`, and who
- * has marked the Person with id `me` as Me, if given. Returns their id.
+ * A passkey as the user file stores it, in the shape `@simplewebauthn`'s
+ * registration gives: what a `PasskeyDevice` hands over as `stored`.
+ */
+export type PasskeySeed = {
+  /** The credential id, base64url. */
+  id: string;
+  /** The COSE public key, base64url. */
+  publicKey: string;
+  counter: number;
+  transports?: string[];
+  deviceType: "singleDevice" | "multiDevice";
+  backedUp: boolean;
+};
+
+/** A Custom Provider: an OpenAI-compatible server, such as a `FakeProvider`. */
+export type ProviderSeed = {
+  /** The endpoint, up to and including `/v1`. */
+  baseUrl: string;
+  model: string;
+  apiKey?: string;
+};
+
+/** A user as `writeUser` wrote them. */
+export type WrittenUser = {
+  id: string;
+  /** The `Cookie` header that carries the session written for them. */
+  cookie: string;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Write a user under `users/<id>.yaml`, signed in with one session whose
+ * cookie is returned. They sign in with `password` and `passkeys`, if given;
+ * have marked the Person with id `me` as Me, if given; and send Documents to
+ * `provider`, if given.
  */
 export async function writeUser(
   library: string,
   user: {
     username: string;
-    password: string;
+    password?: string;
+    passkeys?: PasskeySeed[];
     /** Uppercase codes in order of preference; the default ones when left out. */
     readingLanguages?: string[];
     me?: number;
+    provider?: ProviderSeed;
   },
-): Promise<string> {
+): Promise<WrittenUser> {
   const id = crypto.randomUUID();
+  const now = new Date();
+  const token = Buffer.from(
+    crypto.getRandomValues(new Uint8Array(32)),
+  ).toString("base64url");
   await Bun.write(
     join(library, "users", `${id}.yaml`),
     stringify({
       username: user.username,
-      created_at: new Date().toISOString(),
-      password_hash: await Bun.password.hash(user.password, {
-        algorithm: "argon2id",
-      }),
+      display_name: null,
+      created_at: now.toISOString(),
+      password_hash:
+        user.password === undefined
+          ? null
+          : await Bun.password.hash(user.password, { algorithm: "argon2id" }),
       ...(user.readingLanguages
         ? { reading_languages: user.readingLanguages }
         : {}),
       ...(user.me !== undefined
-        ? { me: { person: user.me, marked_at: new Date().toISOString() } }
+        ? { me: { person: user.me, marked_at: now.toISOString() } }
         : {}),
+      provider: user.provider
+        ? {
+            kind: "custom",
+            base_url: user.provider.baseUrl,
+            model: user.provider.model,
+            api_key: user.provider.apiKey ?? null,
+            chosen_at: now.toISOString(),
+          }
+        : null,
+      passkeys: (user.passkeys ?? []).map((p) => ({
+        id: p.id,
+        public_key: p.publicKey,
+        counter: p.counter,
+        transports: p.transports ?? null,
+        device_type: p.deviceType,
+        backed_up: p.backedUp,
+        created_at: now.toISOString(),
+        last_used_at: null,
+      })),
+      sessions: [
+        {
+          token,
+          created_at: now.toISOString(),
+          expires_at: new Date(now.getTime() + 30 * DAY_MS).toISOString(),
+        },
+      ],
     }),
   );
-  return id;
+  return { id, cookie: `${SESSION_COOKIE}=${token}` };
 }

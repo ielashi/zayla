@@ -5,12 +5,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { parse } from "yaml";
 import {
-  newLibrary,
   type RunningZayla,
-  runCommand,
+  reader,
   type ServerOptions,
   signIn,
-  startZayla,
+  writer,
+} from "./backend.ts";
+import {
+  newLibrary,
   writeDocument,
   writeNaming,
   writeUser,
@@ -30,7 +32,7 @@ afterEach(async () => {
 
 async function start(options: ServerOptions = { zaylaUrl: ZAYLA_URL }) {
   library = await newLibrary();
-  zayla = await startZayla(library, options);
+  zayla = await reader.start(library, options);
   return zayla;
 }
 
@@ -161,13 +163,13 @@ async function startWithAgent(
   owner: { me?: number } = {},
 ) {
   library = await newLibrary();
-  const userId = await writeUser(library, {
+  const { id: userId } = await writeUser(library, {
     username: "owner",
     password: PASSWORD,
     ...owner,
   });
   await seed?.(library);
-  zayla = await startZayla(library, { zaylaUrl: ZAYLA_URL });
+  zayla = await reader.start(library, { zaylaUrl: ZAYLA_URL });
   const client = (await (await register(zayla.url)).json()) as {
     client_id: string;
   };
@@ -589,7 +591,7 @@ test("a refresh token outlives a restart, and what it buys reaches /mcp", async 
   });
   const first = await connectAgentTokens(before, clientId);
   await before.stop();
-  zayla = await startZayla(library, { zaylaUrl: ZAYLA_URL });
+  zayla = await reader.start(library, { zaylaUrl: ZAYLA_URL });
 
   const refreshed = await refresh(zayla, clientId, first.refresh_token);
   expect(refreshed.status).toBe(200);
@@ -681,7 +683,7 @@ test("the web API lists the signed-in user's Connections and the address to give
 test("without ZAYLA_URL, the web API has no address for agents and no Connections", async () => {
   library = await newLibrary();
   await writeUser(library, { username: "owner", password: PASSWORD });
-  zayla = await startZayla(library);
+  zayla = await reader.start(library);
 
   expect(await connectedApps(zayla, await signIn(zayla, PASSWORD))).toEqual({
     address: null,
@@ -772,14 +774,16 @@ test("auth-reset leaves no Connection behind", async () => {
   const tokens = await connectAgentTokens(before, clientId);
   await before.stop();
 
-  expect(await runCommand(library, ["auth-reset"], "yes\n")).toBe(0);
+  expect(
+    (await writer.run(library, ["auth-reset"], { input: "yes\n" })).exitCode,
+  ).toBe(0);
 
   expect(
     await Bun.file(join(library, "users", `${userId}.yaml`)).exists(),
   ).toBe(false);
   // The refresh token is good with no server memory behind it, as it is after
   // any restart, so it is refused only because its Connection is gone.
-  zayla = await startZayla(library, { zaylaUrl: ZAYLA_URL });
+  zayla = await reader.start(library, { zaylaUrl: ZAYLA_URL });
   expect((await refresh(zayla, clientId, tokens.refresh_token)).status).toBe(
     400,
   );

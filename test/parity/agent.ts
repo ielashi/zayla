@@ -7,7 +7,7 @@
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { type RunningZayla, signIn } from "./library.ts";
+import { type RunningZayla, signIn } from "./backend.ts";
 
 const REDIRECT_URI = "https://agent.example.org/oauth/callback";
 
