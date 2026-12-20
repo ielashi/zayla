@@ -19,13 +19,15 @@ again, no app to reconnect.
   much smaller: it is the `zayla` binary on a distroless base, with no Bun,
   `node_modules`, poppler or shell. `docker exec zayla sh` no longer works;
   `docker exec zayla zayla <command>` does.
-- **Optionally, run `zayla reformat` once**, with Zayla stopped. The new
-  version writes the Library's YAML files with small differences in formatting
+- **Then run `zayla reformat` once**, with Zayla stopped. The new version
+  writes the Library's YAML files with small differences in formatting
   (quoting, for example), never in meaning, and only when it changes a file.
   `zayla reformat` rewrites every Document's record, `naming.yaml` and every
-  user file at once, so those differences land in one change if you keep the
-  Library in git or diff its backups, and prints how many files it rewrote.
-  Running it again rewrites nothing. With Compose:
+  user file at once, so those differences land in one change instead of
+  trickling in, which matters if you keep the Library in git or diff its
+  backups. It prints how many files it rewrote, and names any Document record
+  it couldn't read, which it leaves as it is. Running it again rewrites
+  nothing. With Compose:
 
   ```sh
   docker compose stop zayla
