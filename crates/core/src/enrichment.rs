@@ -589,12 +589,13 @@ impl Library {
             .get_mut(hash)
             .expect("the Document was found above");
         document.file = file;
-        // Still to come with their areas: indexing the reading for search,
-        // and recording its Appearances (learning spellings into naming.yaml).
         let title = document
             .shown_text(languages)
             .map(|t| t.title.clone())
             .unwrap_or_default();
+        // Its Appearances, learning any new spelling into naming.yaml.
+        self.record_appearances(hash)?;
+        self.document_changed(hash);
         Ok(Outcome::Enriched { title })
     }
 }
