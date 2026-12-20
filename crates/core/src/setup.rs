@@ -7,8 +7,8 @@ use std::io;
 
 use chrono::{DateTime, Utc};
 
-use crate::auth::iso;
 use crate::files::user::{ProviderFile, UserFile};
+use crate::js_compat::iso;
 use crate::library::{Library, User};
 
 /// Crockford's base32: no I, L, O or U, so nothing in a log is misread.

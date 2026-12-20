@@ -1,8 +1,11 @@
-//! What JavaScript does to strings, done the same way here, so that the Rust
-//! backend sorts, counts, cuts and writes values as the TypeScript one did:
-//! the Library's files and the answers the frontend reads depend on it.
+//! What JavaScript does to strings and moments, done the same way here, so
+//! that the Rust backend sorts, counts, cuts and writes values as the
+//! TypeScript one did: the Library's files and the answers the frontend
+//! reads depend on it.
 
 use std::cmp::Ordering;
+
+use chrono::{DateTime, SecondsFormat, Utc};
 
 /// JavaScript's `<` on strings: UTF-16 code unit order.
 pub fn cmp(a: &str, b: &str) -> Ordering {
@@ -39,6 +42,12 @@ pub fn slice(s: &str, n: usize) -> &str {
         }
     }
     s
+}
+
+/// A moment as JavaScript's `toISOString` writes it, as the Library's files
+/// hold moments.
+pub fn iso(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 /// A value as JavaScript's `String()` writes it, for saying what was refused.

@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::files::document::{DocumentFile, Status};
 use crate::files::{self};
+use crate::js_compat;
 use crate::library::{Document, Library};
 
 /// What adding a file did.
@@ -202,7 +203,7 @@ impl Library {
             mime,
             bytes: info.len(),
             status: Status::Imported,
-            added_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            added_at: js_compat::iso(chrono::Utc::now()),
             ..DocumentFile::default()
         };
         files::write_yaml(&files::document_path(self.root(), &hash), &file)?;

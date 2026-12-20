@@ -16,7 +16,7 @@ use std::fmt;
 use std::path::Path;
 
 use base64::Engine;
-use chrono::{SecondsFormat, Utc};
+use chrono::Utc;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -487,11 +487,6 @@ fn texts_of(
     texts
 }
 
-/// The time now as JavaScript's `toISOString` writes it.
-fn now() -> String {
-    Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
-}
-
 impl Library {
     /// Read the Document with this hash with `provider`, in `languages`, and
     /// file what was read, as [`Provider::read`] and [`Library::file_reading`]
@@ -560,7 +555,7 @@ impl Library {
             text_source: Some("vision".into()),
             base_url: Some(provider.base_url.clone()),
             model: Some(provider.model.clone()),
-            enriched_at: Some(now()),
+            enriched_at: Some(js_compat::iso(Utc::now())),
             provider: None,
         });
         file.transcription = reading.transcription.map(|text| {
@@ -573,7 +568,7 @@ impl Library {
                 truncated: finish.as_ref().map(|f| f == "length"),
                 finish_reason: finish,
                 chars: text.encode_utf16().count() as u64,
-                created_at: now(),
+                created_at: js_compat::iso(Utc::now()),
             }
         });
         files::write_yaml(&record_path, &file)?;

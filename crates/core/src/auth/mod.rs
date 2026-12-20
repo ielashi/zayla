@@ -8,10 +8,11 @@ use std::io;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use chrono::{DateTime, Duration, Utc};
 
 use crate::files;
 use crate::files::user::{SessionFile, UserFile};
+use crate::js_compat::iso;
 use crate::library::{Library, User};
 
 pub mod passkeys;
@@ -26,11 +27,6 @@ pub fn random_token(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).expect("the system has a source of randomness");
     URL_SAFE_NO_PAD.encode(buf)
-}
-
-/// A moment as the Library's files write it, as JavaScript's `toISOString` does.
-pub fn iso(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 /// Whether a session that expires at `expires_at` has lapsed by `now`. An

@@ -692,7 +692,7 @@ impl Library {
                 marked.kind.with_article()
             )));
         }
-        let marked_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let marked_at = js_compat::iso(chrono::Utc::now());
         self.change_user(user_id, |file| {
             file.me = Some(crate::files::user::Me {
                 person: marked.id,

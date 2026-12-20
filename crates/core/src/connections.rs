@@ -9,8 +9,9 @@ use std::io;
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 
-use crate::auth::{iso, random_token};
+use crate::auth::random_token;
 use crate::files::user::ConnectionFile;
+use crate::js_compat::iso;
 use crate::library::Library;
 
 /// The agent a user allows: what it calls itself, where it is sent back to,

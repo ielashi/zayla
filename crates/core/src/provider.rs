@@ -8,10 +8,11 @@
 use std::io;
 use std::time::Duration;
 
-use chrono::{SecondsFormat, Utc};
+use chrono::Utc;
 use serde_json::Value;
 
 use crate::files::user::ProviderFile;
+use crate::js_compat;
 use crate::library::{Library, User};
 
 /// OpenRouter's own address.
@@ -92,7 +93,7 @@ impl ProviderChoice {
             model: self.model,
             api_key: self.api_key.filter(|key| !key.is_empty()),
             zero_retention: open_router.then_some(self.zero_retention),
-            chosen_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            chosen_at: js_compat::iso(Utc::now()),
         }
     }
 }

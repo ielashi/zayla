@@ -25,9 +25,9 @@ use webauthn_rs_proto::{
 
 pub use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
-use super::iso;
 use super::zayla_url::ZaylaUrl;
 use crate::files::user::PasskeyFile;
+use crate::js_compat::iso;
 use crate::library::{Library, User};
 
 /// How long a browser gives someone to answer their passkey's prompt.
