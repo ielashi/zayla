@@ -115,7 +115,7 @@ pub fn provider_for(
 
 /// What a model read in a Document.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Metadata {
+pub struct ReadFields {
     /// The title and summary in each language written, by uppercase code.
     pub texts: IndexMap<String, WrittenText>,
     pub people: Vec<String>,
@@ -132,7 +132,7 @@ pub struct Metadata {
 /// A model's answer about one Document.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reading {
-    pub metadata: Metadata,
+    pub fields: ReadFields,
     /// The Document word for word; None when the model wrote none.
     pub transcription: Option<String>,
     /// Why the model stopped: `length` when it hit its output ceiling.
@@ -153,7 +153,7 @@ pub enum Outcome {
 /// The largest file sent: a conservative ceiling for base64 inputs.
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
-/// Marks where the metadata ends and the Transcription begins in an answer.
+/// Marks where the fields end and the Transcription begins in an answer.
 pub const TRANSCRIPTION_SENTINEL: &str = "---TRANSCRIPTION---";
 
 const SYSTEM: &str = "You extract structured metadata from a personal document. You are looking at the document itself — a scan, a photo, or a digital PDF.
@@ -341,7 +341,7 @@ fn read_completion(
         .ok_or_else(|| EnrichError(format!("{base_url}: no content in response")))?;
     let (json, transcription) = split_response(content);
     Ok(Reading {
-        metadata: parse_metadata(json, languages)?,
+        fields: parse_read_fields(json, languages)?,
         transcription,
         finish_reason: choice
             .and_then(|c| c.get("finish_reason"))
@@ -354,7 +354,7 @@ fn read_completion(
     })
 }
 
-/// An answer split into its metadata JSON and the Transcription after the
+/// An answer split into its fields as JSON and the Transcription after the
 /// first sentinel, which is None when absent or empty.
 pub fn split_response(content: &str) -> (&str, Option<String>) {
     match content.find(TRANSCRIPTION_SENTINEL) {
@@ -393,7 +393,7 @@ fn coerce_json_object(s: &str) -> String {
 /// A model's JSON, read tolerantly: a field of the wrong kind reads as empty.
 /// A title or summary written as one plain string, as a model that ignored
 /// the per-language shape writes it, is taken to be in the first of `languages`.
-pub fn parse_metadata(json: &str, languages: &[String]) -> Result<Metadata, EnrichError> {
+pub fn parse_read_fields(json: &str, languages: &[String]) -> Result<ReadFields, EnrichError> {
     let raw: Value = serde_json::from_str(&coerce_json_object(json))
         .map_err(|e| EnrichError(format!("JSON Parse error: {e}")))?;
     let field = |key: &str| raw.get(key).unwrap_or(&Value::Null);
@@ -423,7 +423,7 @@ pub fn parse_metadata(json: &str, languages: &[String]) -> Result<Metadata, Enri
                 .collect()
         })
         .unwrap_or_default();
-    Ok(Metadata {
+    Ok(ReadFields {
         texts: texts_of(field("title"), field("summary"), languages.first()),
         people: strings(field("people")),
         sender: party(field("sender")),
@@ -556,7 +556,7 @@ impl Library {
             }
         }
         let mut file = document.file.clone();
-        let m = reading.metadata;
+        let m = reading.fields;
         file.status = "enriched".into();
         file.texts = m.texts;
         file.people = Some(m.people);
@@ -612,7 +612,7 @@ mod tests {
     }
 
     #[test]
-    fn the_transcription_follows_the_first_sentinel_and_the_metadata_comes_before() {
+    fn the_transcription_follows_the_first_sentinel_and_the_fields_come_before() {
         let answer = "{\"title\":{}}\n---TRANSCRIPTION---\n  Rent ---TRANSCRIPTION--- due \n";
         assert_eq!(
             split_response(answer),
@@ -626,8 +626,8 @@ mod tests {
     }
 
     #[test]
-    fn metadata_in_fences_or_prose_is_read_and_wrong_kinds_read_as_empty() {
-        let read = parse_metadata(
+    fn fields_in_fences_or_prose_are_read_and_wrong_kinds_read_as_empty() {
+        let read = parse_read_fields(
             "Here you go:\n```json\n{\"title\": {\"de \": \"Rechnung\", \"EN\": \"\"},\
              \"summary\": {\"EN\": \"An invoice.\", \"FR\": 7},\
              \"people\": [\"Ada\", 3], \"sender\": {\"organization\": \"Acme\"},\
@@ -678,7 +678,7 @@ mod tests {
 
     #[test]
     fn a_title_written_as_plain_text_is_in_the_first_reading_language() {
-        let read = parse_metadata(
+        let read = parse_read_fields(
             "{\"title\": \"Lease\", \"summary\": \"A lease.\"}",
             &codes(&["DE", "EN"]),
         )
