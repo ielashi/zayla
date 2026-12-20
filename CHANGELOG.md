@@ -4,6 +4,14 @@ Notable changes to Zayla, newest first. Versions follow
 [Semantic Versioning](https://semver.org), and each one is published as a
 Docker image at `ghcr.io/ielashi/zayla`.
 
+## [Unreleased]
+
+### Changed
+
+- **Signing in with a passkey requires user verification**: a PIN, a
+  fingerprint or Face ID. Sign-in used to ask for it as preferred, though it
+  was already checked; every passkey that signs in today already verifies.
+
 ## [0.4.0] - 2026-12-20
 
 ### Upgrading

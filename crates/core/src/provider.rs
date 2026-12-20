@@ -78,6 +78,25 @@ pub struct ProviderChoice {
     pub zero_retention: bool,
 }
 
+impl ProviderChoice {
+    /// The Provider as a user file stores it, chosen now.
+    pub fn chosen_now(self) -> ProviderFile {
+        let open_router = self.kind == ProviderKind::OpenRouter;
+        ProviderFile {
+            kind: Some(self.kind.as_str().to_owned()),
+            base_url: if open_router {
+                open_router_address()
+            } else {
+                self.base_url
+            },
+            model: self.model,
+            api_key: self.api_key.filter(|key| !key.is_empty()),
+            zero_retention: open_router.then_some(self.zero_retention),
+            chosen_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+        }
+    }
+}
+
 impl User {
     /// Their Provider, or None while they have chosen none. One written
     /// without a kind is OpenRouter when it names OpenRouter's address; an
@@ -118,19 +137,7 @@ impl Library {
     /// Choose this user's Provider, replacing the one they had. Nothing is
     /// read again: Documents already read keep their reading.
     pub fn save_provider(&mut self, user_id: &str, choice: ProviderChoice) -> io::Result<()> {
-        let open_router = choice.kind == ProviderKind::OpenRouter;
-        let file = ProviderFile {
-            kind: Some(choice.kind.as_str().to_owned()),
-            base_url: if open_router {
-                open_router_address()
-            } else {
-                choice.base_url
-            },
-            model: choice.model,
-            api_key: choice.api_key.filter(|key| !key.is_empty()),
-            zero_retention: open_router.then_some(choice.zero_retention),
-            chosen_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
-        };
+        let file = choice.chosen_now();
         self.change_user(user_id, |user| user.provider = Some(file))
     }
 

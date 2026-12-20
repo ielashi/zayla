@@ -4,9 +4,9 @@
 
 use axum::Json;
 use axum::extract::FromRequestParts;
-use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use percent_encoding::percent_decode_str;
 use zayla_core::library::User;
@@ -38,20 +38,23 @@ impl FromRequestParts<AppState> for SignedIn {
     type Rejection = Unauthorized;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Unauthorized> {
-        let token = cookie(parts, SESSION_COOKIE).ok_or(Unauthorized)?;
-        state
-            .library()
-            .session_user(&token, chrono::Utc::now())
-            .cloned()
+        signed_in(state, &parts.headers)
             .map(SignedIn)
             .ok_or(Unauthorized)
     }
 }
 
+/// The user the request's session cookie signs in, if any. A lapsed session
+/// is deleted on the way.
+pub fn signed_in(state: &AppState, headers: &HeaderMap) -> Option<User> {
+    let token = cookie(headers, SESSION_COOKIE)?;
+    state.library().signed_in(&token, chrono::Utc::now())
+}
+
 /// The value of the cookie called `name`, decoded, if the request carries it.
-pub fn cookie(parts: &Parts, name: &str) -> Option<String> {
+pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     let mut found = None;
-    for header in parts.headers.get_all(COOKIE) {
+    for header in headers.get_all(COOKIE) {
         let Ok(header) = header.to_str() else {
             continue;
         };
@@ -71,4 +74,41 @@ pub fn cookie(parts: &Parts, name: &str) -> Option<String> {
         }
     }
     found
+}
+
+/// Whether the browser reached Zayla over HTTPS. Behind a TLS-terminating
+/// proxy the request itself is plain HTTP, so the browser's `Origin` and the
+/// proxy's `X-Forwarded-Proto` say what the browser saw. Not `ZAYLA_URL`: the
+/// same Library may also be opened at a LAN address over plain HTTP, where a
+/// Secure cookie would never come back.
+fn came_over_https(headers: &HeaderMap) -> bool {
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    if let Some(origin) = header("origin") {
+        return origin.starts_with("https://");
+    }
+    if let Some(forwarded) = header("x-forwarded-proto") {
+        return forwarded.split(',').next().map(str::trim) == Some("https");
+    }
+    false
+}
+
+/// A `Set-Cookie` value for the request with these `headers`: `value` under
+/// `name` for `max_age` seconds (0, with no value, clears it).
+pub fn set_cookie(headers: &HeaderMap, name: &str, value: &str, max_age: i64) -> String {
+    let secure = if came_over_https(headers) {
+        "; Secure"
+    } else {
+        ""
+    };
+    format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}")
+}
+
+/// The `Set-Cookie` value that holds a new session.
+pub fn session_cookie(headers: &HeaderMap, token: &str) -> String {
+    set_cookie(
+        headers,
+        SESSION_COOKIE,
+        token,
+        zayla_core::auth::SESSION_TTL.num_seconds(),
+    )
 }
