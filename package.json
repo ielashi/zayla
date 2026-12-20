@@ -17,6 +17,7 @@
     "dev": "bun --hot src/cli.ts serve",
     "cli": "bun src/cli.ts",
     "test": "bun test",
+    "parity": "bun test test/parity",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write --error-on-warnings .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.frontend.json"

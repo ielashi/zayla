@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, rust-backend]
   push:
-    branches: [main]
+    branches: [main, rust-backend]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -35,4 +35,8 @@ jobs:
         run: bun run typecheck
 
       - name: Test
-        run: bun test
+        run: bun test --path-ignore-patterns="test/parity/**"
+
+      # The black-box suite every backend must pass; see test/parity/README.md.
+      - name: Parity harness (TypeScript backend)
+        run: bun run parity

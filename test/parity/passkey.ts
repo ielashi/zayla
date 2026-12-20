@@ -26,10 +26,10 @@ const BACKED_UP = 0x10;
 const ATTESTED_CREDENTIAL = 0x40;
 
 /** The options a server sends to start registering a passkey, as far as a device reads them. */
-type RegistrationOptions = { challenge: string; user?: { id?: string } };
+export type RegistrationOptions = { challenge: string; user?: { id?: string } };
 
 /** The options a server sends to start a sign-in, as far as a device reads them. */
-type SignInOptions = { challenge: string };
+export type SignInOptions = { challenge: string };
 
 export class PasskeyDevice {
   /** The credential id, base64url. */
@@ -209,7 +209,9 @@ export async function signInWithPasskey(
       "Content-Type": "application/json",
       ...(challengeCookie ? { Cookie: challengeCookie } : {}),
     },
-    body: JSON.stringify(device.assert(await options.json())),
+    body: JSON.stringify(
+      device.assert((await options.json()) as SignInOptions),
+    ),
   });
   const session = verified.headers
     .getSetCookie()

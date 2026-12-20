@@ -2,7 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { type RunningZayla, reader } from "./backend.ts";
 import { newLibrary, writeUser } from "./library.ts";
-import { PasskeyDevice, signInWithPasskey } from "./passkey.ts";
+import {
+  PasskeyDevice,
+  type RegistrationOptions,
+  signInWithPasskey,
+} from "./passkey.ts";
 
 /** The address the server is told it is opened at; passkeys are bound to it. */
 const ZAYLA_URL = "https://zayla.example.com";
@@ -73,7 +77,9 @@ test("a passkey registered by someone signed in then signs them in", async () =>
       Cookie: `${cookie}; ${challengeCookie}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(device.register(await options.json())),
+    body: JSON.stringify(
+      device.register((await options.json()) as RegistrationOptions),
+    ),
   });
   expect(registered.status).toBe(200);
   expect(await registered.json()).toEqual({ passkeys: 1 });
