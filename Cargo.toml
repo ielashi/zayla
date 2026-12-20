@@ -13,9 +13,12 @@ publish = false
 [workspace.dependencies]
 zayla-core = { path = "crates/core" }
 zayla-server = { path = "crates/server" }
+argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8"
+base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
+getrandom = "0.3"
 include_dir = "0.7"
 indexmap = { version = "2", features = ["serde"] }
 libc = "0.2"
@@ -28,3 +31,4 @@ serde_norway = "0.9"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "fs"] }
 uuid = { version = "1", features = ["v4"] }
+webauthn-rs = { version = "0.6", features = ["danger-credential-internals"] }

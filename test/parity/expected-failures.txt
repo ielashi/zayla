@@ -78,7 +78,7 @@ test/parity/passkey-device.test.ts > an assertion from a passkey the Library doe
 test/parity/passkeys.test.ts > ZAYLA_URL with a port and a trailing slash binds passkeys to its host and origin
 test/parity/passkeys.test.ts > a passkey is added by someone signed in, never by a stranger
 test/parity/passkeys.test.ts > a passkey sign-in answers who signed in, sets the session and clears the challenge
-test/parity/passkeys.test.ts > a passkey that doesn't verify its user is refused
+test/parity/passkeys.test.ts > a passkey sign-in requires user verification, and a passkey that doesn't verify its user is refused
 test/parity/passkeys.test.ts > a passkey-only user signs in with their passkey, and no password signs anyone in
 test/parity/passkeys.test.ts > a registered passkey is written to the user file as @simplewebauthn stores it, and signs in on another backend
 test/parity/passkeys.test.ts > a sign-in challenge is used once, and an answer without one is refused

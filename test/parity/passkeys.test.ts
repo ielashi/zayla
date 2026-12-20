@@ -326,12 +326,20 @@ test("an assertion whose counter is behind the stored one, as a cloned key's wou
   await expect(signInWithPasskey(zayla, device)).rejects.toThrow("400");
 });
 
-test("a passkey that doesn't verify its user is refused", async () => {
+// User verification became required, not preferred, with the Rust backend
+// (#39, user story 40): the sign-in asks for it, and an answer without it is
+// refused, as it always was.
+test("a passkey sign-in requires user verification, and a passkey that doesn't verify its user is refused", async () => {
   library = await newLibrary();
   const device = new PasskeyDevice(ZAYLA_URL, { verifiesUser: false });
   await writeUser(library, { username: "owner", passkeys: [device.stored] });
   zayla = await reader.start(library, { zaylaUrl: ZAYLA_URL });
 
+  const { options } = await signInOptions(zayla);
+  expect(
+    (options as SignInOptions & { userVerification?: string })
+      .userVerification,
+  ).toBe("required");
   await expect(signInWithPasskey(zayla, device)).rejects.toThrow("400");
 });
 

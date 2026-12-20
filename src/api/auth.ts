@@ -163,9 +163,11 @@ export function authRoutes(lib: Library) {
       POST: async (req: Bun.BunRequest) => {
         const cfg = authConfig();
         if (!cfg) return noPasskeys();
+        // User verification is required (a PIN, a fingerprint or Face ID),
+        // as the Rust backend asks; it was always checked when verifying.
         const options = await generateAuthenticationOptions({
           rpID: cfg.rpID,
-          userVerification: "preferred",
+          userVerification: "required",
         });
         const chalId = putChallenge(lib, options.challenge);
         return Response.json(options, {

@@ -10,13 +10,17 @@ publish.workspace = true
 # No HTTP and no async runtime here, so that a local app can embed the core
 # directly (ADR 0005).
 [dependencies]
+argon2.workspace = true
+base64.workspace = true
 chrono.workspace = true
+getrandom.workspace = true
 indexmap.workspace = true
 libc.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_norway.workspace = true
 uuid.workspace = true
+webauthn-rs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
