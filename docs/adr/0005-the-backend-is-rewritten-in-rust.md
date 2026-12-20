@@ -84,6 +84,40 @@ passkeys stored in the format `@simplewebauthn` produces and refresh tokens as
 [ADR 0004](0004-agents-connect-over-mcp-with-oauth.md) keeps them, so nobody
 registers or reconnects again.
 
+**The core has no async API, but not no runtime at all.** Its calls block, so
+an embedder needs no runtime of its own. Reaching a Provider uses
+`reqwest::blocking`, which keeps a small Tokio runtime on a hidden thread
+while a request is in flight; calling it from inside another runtime panics,
+so the server moves every such call to `spawn_blocking`. A truly
+runtime-free core would mean a second HTTP client (such as `ureq`) beside the
+`reqwest` the rest of the backend uses, which wasn't worth it for an
+invisible thread.
+
+## Deliberate deviations
+
+Where the Rust backend departs from what was planned, or from the TypeScript
+backend, on purpose:
+
+- **The CLI reads its arguments by hand, not with `clap`.** The plan named
+  `clap`, and the walking skeleton used it, but `clap` writes its own usage,
+  errors and exit codes. Reading arguments by hand, as the TypeScript CLI
+  did, keeps every message and exit code word for word, which the harness
+  checks.
+- **`zayla healthcheck` is new.** The image is distroless: no shell and no
+  `curl` for a Docker `HEALTHCHECK`, so the binary asks its own server
+  instead.
+- **Passkey user verification changed in both backends.** Requiring user
+  verification was meant to be the Rust backend's one change in behaviour,
+  but the TypeScript backend was changed too before it was deleted, so the
+  harness held both to the same behaviour and rolling back keeps it.
+- **MCP `tools/list` has no `execution.taskSupport`.** The TypeScript
+  backend's MCP SDK wrote it on every tool; `rmcp` leaves it out. None of
+  Zayla's tools runs as a task, which is what a missing field means too.
+- **Transport-level MCP errors come from `rmcp`.** A request the MCP
+  transport itself refuses, such as malformed JSON-RPC, is answered in
+  `rmcp`'s words and codes rather than the TypeScript SDK's. Tool calls and
+  their errors, which the harness checks, are unchanged.
+
 ## At cutover
 
 Recorded on 2026-12-20, just before the TypeScript backend was deleted.

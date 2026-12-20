@@ -7,10 +7,12 @@
 //! the system message, an image as a data-URL `image_url` part, a PDF as a
 //! `file` part; plus, for OpenRouter's Zero retention, its one field of its own.
 //!
-//! Reading ([`Provider::read`]) and filing ([`Library::file_reading`]) are apart,
-//! so that a server can let go of the Library while the model reads; the call
-//! blocks, so the core needs no async runtime. [`Library::enrich_document`]
-//! does both, for a caller that holds the Library throughout, like the CLI.
+//! Reading ([`Provider::read`]) and filing ([`Library::file_reading`]) are
+//! apart, so that a server can let go of the Library while the model reads;
+//! the call blocks, so its caller needs no async runtime (see the crate's
+//! documentation for the one `reqwest::blocking` keeps out of sight).
+//! [`Library::enrich_document`] does both, for a caller that holds the
+//! Library throughout, like the CLI.
 
 use std::fmt;
 use std::path::Path;

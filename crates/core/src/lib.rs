@@ -1,6 +1,12 @@
 //! The Library: every file ADR 0003 names, the one-writer lock, and what
-//! Zayla knows about Documents, Persons and Organizations, with no HTTP in it
-//! and no async runtime of its own, so that a local app can embed it.
+//! Zayla knows about Documents, Persons and Organizations, with no HTTP
+//! server in it and no async API, so that a local app can embed it.
+//!
+//! Its calls block. Reaching a Provider uses `reqwest::blocking`, which runs
+//! a small Tokio runtime of its own on a hidden thread while a request is in
+//! flight: an embedder needs no runtime, but must not call those functions
+//! from inside one (the server uses `spawn_blocking`). ADR 0005 records the
+//! trade-off.
 //!
 //! One module per area of the Library, so that work on one area rarely
 //! touches another's files:
