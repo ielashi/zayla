@@ -5,11 +5,12 @@
 //!
 //! - [`session`]: the gate, which reads the session cookie for the signed-in user.
 //! - [`documents`]: `/api/documents` and what hangs off a Document.
+//! - [`document_changes`]: adding Documents, the Owner's date, and Delete.
+//! - [`entities`]: Persons, Organizations, Merges and Me, and their addresses.
 //! - [`provider`]: each user's Provider and Reading languages, and having a Document read.
 //! - [`frontend`]: the embedded frontend, and the not-found answers.
 //!
-//! Areas still to come each get their own module beside these: `search`,
-//! `entities` (Persons, Organizations, Merges and Me), `auth`
+//! Areas still to come each get their own module beside these: `search`, `auth`
 //! (passwords and passkeys), `setup`, `connections`, `oauth` and `mcp`.
 
 use std::future::Future;
