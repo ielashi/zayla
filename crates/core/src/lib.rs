@@ -21,6 +21,7 @@
 //! - [`provider`]: each user's Provider, and the models an address offers.
 //! - [`enrichment`]: a Document read by a model at a Provider, and filed.
 //! - [`connections`]: the agents each user let read the Library, and their refresh tokens.
+//! - [`js_compat`]: comparing, counting and writing strings as JavaScript does.
 //! - [`reformat`]: rewriting every Library file the way this backend writes it.
 
 pub mod appearances;
@@ -32,6 +33,7 @@ pub mod enrichment;
 pub mod entities;
 pub mod files;
 pub mod import;
+pub mod js_compat;
 pub mod library;
 pub mod lock;
 pub mod naming;

@@ -6,8 +6,9 @@
 use indexmap::{IndexMap, IndexSet};
 
 use crate::appearances::{EntityKind, Role, looks_like_same_name};
+use crate::js_compat;
 use crate::library::Library;
-use crate::naming::{Appearance, by_name_no_case, js_cmp};
+use crate::naming::{Appearance, by_name_no_case};
 
 /// An entity named and identified.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,7 +183,7 @@ impl Library {
             .collect();
 
         let mut hashes: Vec<&String> = self.appearances.keys().collect();
-        hashes.sort_by(|a, b| js_cmp(a, b));
+        hashes.sort_by(|a, b| js_compat::cmp(a, b));
         let mut filed_under: IndexMap<&String, Role> = IndexMap::new();
         for hash in hashes {
             for a in &self.appearances[hash] {
@@ -260,27 +261,13 @@ pub struct Browse {
     pub shortcuts: Vec<EntityListing>,
 }
 
-/// JavaScript's `localeCompare` with `sensitivity: "base"`, near enough:
-/// case and accents ignored.
-pub fn locale_base_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    use unicode_normalization::UnicodeNormalization;
-    use unicode_normalization::char::is_combining_mark;
-    let fold = |s: &str| -> String {
-        s.nfd()
-            .filter(|c| !is_combining_mark(*c))
-            .collect::<String>()
-            .to_lowercase()
-    };
-    fold(a).cmp(&fold(b))
-}
-
 /// Arrange `listed` for browsing by a reader whose Me is `me`.
 pub fn browse(listed: &[EntityListing], me: Option<u64>) -> Browse {
     let mut sorted = listed.to_vec();
     sorted.sort_by(|a, b| {
         b.documents
             .cmp(&a.documents)
-            .then_with(|| locale_base_cmp(&a.display_name, &b.display_name))
+            .then_with(|| js_compat::locale_base_cmp(&a.display_name, &b.display_name))
     });
     let organizations: Vec<&EntityListing> = sorted
         .iter()

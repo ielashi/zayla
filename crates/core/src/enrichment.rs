@@ -24,9 +24,10 @@ use crate::files;
 use crate::files::document::{
     Deadline, Enrichment, Party, Status, TranscriptionProvenance, WrittenText,
 };
+use crate::js_compat;
 use crate::library::Library;
 use crate::provider::{JsonBody, SavedProvider, unreachable};
-use crate::reading_languages::{js_string, language_name};
+use crate::reading_languages::language_name;
 
 /// A run's departures from the saved Provider, as the CLI names them. None of
 /// them is saved.
@@ -311,7 +312,7 @@ impl Provider {
             return Err(EnrichError(format!(
                 "no host keeps Zero retention for {}: choose another model, or turn Zero retention off ({})",
                 self.model,
-                js_slice(&said, 200)
+                js_compat::slice(&said, 200)
             )));
         }
         if !response.status().is_success() {
@@ -319,7 +320,7 @@ impl Provider {
             return Err(EnrichError(format!(
                 "{} {status}: {}",
                 self.base_url,
-                js_slice(&said, 300)
+                js_compat::slice(&said, 300)
             )));
         }
         let payload = response
@@ -401,12 +402,12 @@ pub fn parse_read_fields(json: &str, languages: &[String]) -> Result<ReadFields,
     let field = |key: &str| raw.get(key).unwrap_or(&Value::Null);
     let strings = |v: &Value| -> Vec<String> {
         v.as_array()
-            .map(|items| items.iter().map(js_string).collect())
+            .map(|items| items.iter().map(js_compat::string).collect())
             .unwrap_or_default()
     };
     let text_or_empty = |v: Option<&Value>| match v {
         None | Some(Value::Null) => String::new(),
-        Some(v) => js_string(v),
+        Some(v) => js_compat::string(v),
     };
     let party = |v: &Value| Party {
         organization: text_or_empty(v.as_object().and_then(|p| p.get("organization"))),
@@ -484,19 +485,6 @@ fn texts_of(
         }
     }
     texts
-}
-
-/// The first `n` UTF-16 code units of `s`, as JavaScript's `slice(0, n)`
-/// counts them, never splitting a character.
-fn js_slice(s: &str, n: usize) -> &str {
-    let mut units = 0;
-    for (at, c) in s.char_indices() {
-        units += c.len_utf16();
-        if units > n {
-            return &s[..at];
-        }
-    }
-    s
 }
 
 /// The time now as JavaScript's `toISOString` writes it.

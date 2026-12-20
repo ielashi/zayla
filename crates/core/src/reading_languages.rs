@@ -4,6 +4,7 @@
 use std::io;
 
 use crate::files::document::WrittenText;
+use crate::js_compat;
 use crate::library::{Document, Library, User};
 
 /// The languages a user who hasn't chosen reads in.
@@ -77,7 +78,10 @@ pub fn reading_languages_from(value: &serde_json::Value) -> Result<Vec<String>, 
             .map(|s| s.trim().to_uppercase())
             .unwrap_or_default();
         if !LANGUAGES.iter().any(|&(c, _)| c == code) {
-            return Err(format!("not an ISO 639-1 language: {}", js_string(v)));
+            return Err(format!(
+                "not an ISO 639-1 language: {}",
+                js_compat::string(v)
+            ));
         }
         if languages.contains(&code) {
             return Err(format!("{} is chosen twice", language_name(&code)));
@@ -85,23 +89,6 @@ pub fn reading_languages_from(value: &serde_json::Value) -> Result<Vec<String>, 
         languages.push(code);
     }
     Ok(languages)
-}
-
-/// A value as JavaScript's `String()` writes it, for saying what was refused.
-pub(crate) fn js_string(v: &serde_json::Value) -> String {
-    match v {
-        serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Object(_) => "[object Object]".into(),
-        serde_json::Value::Array(items) => items
-            .iter()
-            .map(|item| match item {
-                serde_json::Value::Null => String::new(),
-                other => js_string(other),
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-        other => other.to_string(),
-    }
 }
 
 /// A language's English name ("DE" → "German"), as the browser's

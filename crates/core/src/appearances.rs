@@ -12,6 +12,7 @@ use regex::Regex;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::files::document::Party;
+use crate::js_compat;
 
 /// What kind of thing a name names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -129,21 +130,16 @@ pub fn normalize_name(name: &str) -> String {
         .to_owned()
 }
 
-/// A string's length as JavaScript counts it, in UTF-16 code units.
-pub(crate) fn js_length(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
 /// Does one part of a name stand for another: the same word, or an initial the
 /// other begins with?
 fn stands_for(one: &str, other: &str) -> bool {
     if one == other {
         return true;
     }
-    if js_length(one) == 1 {
+    if js_compat::length(one) == 1 {
         return other.starts_with(one);
     }
-    if js_length(other) == 1 {
+    if js_compat::length(other) == 1 {
         return one.starts_with(other);
     }
     false
@@ -177,7 +173,7 @@ pub fn looks_like_same_name(a: &str, b: &str) -> bool {
     let mut anchored: HashSet<usize> = HashSet::new();
     let mut leftovers: Vec<&str> = Vec::new();
     for part in &shorter {
-        let shared = if js_length(part) > 1 {
+        let shared = if js_compat::length(part) > 1 {
             longer
                 .iter()
                 .enumerate()
@@ -243,7 +239,7 @@ fn tidy(name: &str) -> String {
 /// Is this a name at all? Not a single character, and not a placeholder.
 fn is_name(name: &str) -> bool {
     let normalized = normalize_name(name);
-    js_length(&normalized) > 1 && !PLACEHOLDERS.contains(&normalized.as_str())
+    js_compat::length(&normalized) > 1 && !PLACEHOLDERS.contains(&normalized.as_str())
 }
 
 /// The names a party field holds: one ordinarily, more when a model crowded

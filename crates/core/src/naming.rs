@@ -19,6 +19,7 @@ use crate::appearances::{EntityKind, Role, derive_appearances, normalize_name};
 use crate::files::document::DocumentFile;
 use crate::files::naming::{EntityFile, MergeFile, NamingFile};
 use crate::files::{self, UnreadableFile};
+use crate::js_compat;
 use crate::library::{Document, Library};
 
 /// One Person or Organization: how it is shown, and every spelling it answers to.
@@ -129,14 +130,9 @@ fn name_key(kind: EntityKind, name: &str) -> String {
     format!("{}\0{}", kind.as_str(), normalize_name(name))
 }
 
-/// JavaScript's `<` on strings: UTF-16 code unit order.
-pub(crate) fn js_cmp(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
-}
-
 /// SQLite's NOCASE: ASCII letters folded, everything else compared as is.
 pub(crate) fn by_name_no_case(a: &str, b: &str) -> Ordering {
-    js_cmp(&a.to_ascii_lowercase(), &b.to_ascii_lowercase())
+    js_compat::cmp(&a.to_ascii_lowercase(), &b.to_ascii_lowercase())
 }
 
 impl Naming {
@@ -286,7 +282,8 @@ impl Naming {
     ) -> (IndexMap<String, Vec<Appearance>>, bool) {
         let mut docs: Vec<&Document> = documents.collect();
         docs.sort_by(|a, b| {
-            js_cmp(&a.file.added_at, &b.file.added_at).then_with(|| js_cmp(&a.hash, &b.hash))
+            js_compat::cmp(&a.file.added_at, &b.file.added_at)
+                .then_with(|| js_compat::cmp(&a.hash, &b.hash))
         });
         let mut all = IndexMap::new();
         let mut learned = false;
