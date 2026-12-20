@@ -4,6 +4,57 @@ Notable changes to Zayla, newest first. Versions follow
 [Semantic Versioning](https://semver.org), and each one is published as a
 Docker image at `ghcr.io/ielashi/zayla`.
 
+## [0.4.0] - 2026-12-20
+
+### Upgrading
+
+- **Connected apps need `ZAYLA_URL`.** Set it to the address you open Zayla at,
+  as passkeys already require. Without it, Settings explains that connected apps
+  are unavailable.
+- **claude.ai and the Claude apps need Zayla reachable from the internet over
+  HTTPS**, because they connect from Anthropic's cloud. Agents on your own
+  network, such as Claude Code, don't.
+- **HTML, SVG and XML files are refused on Import**, from the web and from
+  `zayla import`. Ones already in a Library are downloaded instead of opened.
+  HEIC, TIFF and other image types that browsers don't show safely now download
+  from Open original instead of opening in place.
+- **Going back to an older version:** older versions drop the `connections:`
+  field from the user file the next time they write it, so every connected app
+  has to be approved again. They also drop a Document's `owner:` date the next
+  time they write that Document.
+
+### Added
+
+- Connect an AI agent to your Library over MCP: claude.ai, the Claude apps,
+  Claude Code, or any other MCP client. Add the address Settings shows
+  (`ZAYLA_URL/mcp`) as a connector, sign in to Zayla, and approve the agent on a
+  page that names it and says what it will be able to read. See "Connecting an
+  agent" in the README.
+- A connected agent can search your Library with Zayla's own search, open a
+  Document's details, Transcription and Original, list Documents by date, and
+  look up Persons and Organizations as your Merges leave them, with Me marked. It
+  can't add, change or delete anything.
+- Settings has a Connected apps tab. It shows the address to give an agent, with
+  a Copy button, and each app you approved, with when it was last used. Remove
+  cuts an app off at once.
+- Connected apps stay connected across restarts and upgrades. Only a hash of
+  each app's refresh token is kept in the user file, so a copy of the Library
+  folder can't be used to read it.
+- Set a Document's date yourself when the model got it wrong or found none. Use
+  Edit next to Date under Details. Processing the Document again keeps the date
+  you set, and Use the model's date goes back to what the model read.
+
+### Fixed
+
+- A date such as 4 March no longer shows as 3 March in time zones behind UTC.
+
+### Security
+
+- An HTML, SVG or XML file in the Library could run as you, with your session,
+  when you opened it. Zayla now refuses these files on Import. Every Original
+  that isn't a PDF, JPEG, PNG, GIF or WebP is downloaded instead of opened, under
+  a sandboxing security policy.
+
 ## [0.3.0] - 2026-11-01
 
 ### Upgrading
@@ -73,6 +124,7 @@ First release.
 - Install with Docker from a published image for amd64 and arm64, with a
   `compose.yaml` and a guide in the README.
 
+[0.4.0]: https://github.com/ielashi/zayla/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ielashi/zayla/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ielashi/zayla/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ielashi/zayla/releases/tag/v0.1.0
