@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 
 pub mod document;
+pub mod naming;
 pub mod user;
 
 /// A Document's Original: `objects/<hash>.<ext>`, or `objects/<hash>` without an extension.

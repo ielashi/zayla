@@ -11,6 +11,7 @@ use crate::files::document::DocumentFile;
 use crate::files::user::UserFile;
 use crate::files::{self, UnreadableFile};
 use crate::lock::{LockError, WriterLock, take_writer_lock};
+use crate::naming::{Appearance, Naming, read_naming};
 
 /// A Document in the Library: the hash of its Original, and its record.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +36,9 @@ pub struct Library {
     pub(crate) users: BTreeMap<String, User>,
     /// The search index, opened by the first search (see [`crate::search`]).
     pub(crate) search: Option<crate::search::SearchIndex>,
+    pub(crate) naming: Naming,
+    /// Each Document's Appearances, worked out from its Enrichment.
+    pub(crate) appearances: indexmap::IndexMap<String, Vec<Appearance>>,
     _lock: Option<WriterLock>,
 }
 
@@ -79,23 +83,28 @@ impl Library {
             .map_err(OpenError::Lock)?;
         let documents = read_documents(&root)?;
         let users = read_users(&root)?;
-        Ok(Library {
+        let naming = read_naming(&root).map_err(OpenError::Unreadable)?;
+        let mut library = Library {
             root,
             documents,
             users,
             search: None,
+            naming,
+            appearances: indexmap::IndexMap::new(),
             _lock: lock,
-        })
-    }
-
-    /// Whether this is the Library's one writer.
-    pub fn is_writer(&self) -> bool {
-        self._lock.is_some()
+        };
+        library.derive_all_appearances()?;
+        Ok(library)
     }
 
     /// The folder the Library is in.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Whether this is the Library's one writer.
+    pub fn is_writer(&self) -> bool {
+        self._lock.is_some()
     }
 
     /// Every user, by id.

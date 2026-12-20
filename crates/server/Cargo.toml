@@ -9,12 +9,13 @@ publish.workspace = true
 
 [dependencies]
 zayla-core.workspace = true
-axum.workspace = true
+axum = { workspace = true, features = ["multipart"] }
 chrono.workspace = true
 include_dir.workspace = true
 mime_guess.workspace = true
 percent-encoding.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 url.workspace = true

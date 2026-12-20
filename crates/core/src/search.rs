@@ -94,10 +94,9 @@ pub struct SearchIndex {
 
 impl Library {
     /// Have the next search build this Document's row again (or drop it,
-    /// when the Document has gone). Code that changes what a Document can be
-    /// found by calls it, so the change is found even when the fingerprint
-    /// can't tell (a Transcription rewritten to the same size within the
-    /// same instant).
+    /// when the Document has gone). The hooks in [`crate::index_hooks`] call
+    /// it, so a change is found even when the fingerprint can't tell (a
+    /// Transcription rewritten to the same size within the same instant).
     pub(crate) fn reindex_for_search(&mut self, hash: &str) {
         if let Some(index) = &self.search {
             // Failing to forget it leaves the fingerprint to find the change.

@@ -18,17 +18,19 @@ const DESTINATION_PATHS: &[&str] = &["/", "/organizations", "/people"];
 
 const HTML: &str = "text/html; charset=utf-8";
 
-pub fn routes() -> Router<AppState> {
-    let shell = BUNDLE
+/// The application shell, as served at every destination.
+pub fn shell() -> Response {
+    let html = BUNDLE
         .get_file("index.html")
         .expect("the bundle has an index.html")
         .contents();
+    ([(header::CONTENT_TYPE, HTML)], html).into_response()
+}
+
+pub fn routes() -> Router<AppState> {
     let mut router = Router::new();
     for path in DESTINATION_PATHS {
-        router = router.route(
-            path,
-            get(move || async move { ([(header::CONTENT_TYPE, HTML)], shell) }),
-        );
+        router = router.route(path, get(|| async { shell() }));
     }
     for file in BUNDLE.files() {
         let Some(name) = file.path().to_str() else {
@@ -81,6 +83,11 @@ pub async fn not_found(uri: Uri) -> Response {
     if uri.path().starts_with("/api/") {
         return crate::not_found();
     }
+    not_found_page()
+}
+
+/// The page a mistyped address gets.
+pub fn not_found_page() -> Response {
     (
         StatusCode::NOT_FOUND,
         [(header::CONTENT_TYPE, HTML)],
