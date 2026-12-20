@@ -2,4 +2,3 @@
 # remove a test's line once it passes. Regenerate with
 #   bun run parity:rust --update
 # See test/parity/README.md.
-test/parity/connect-agent.test.ts > auth-reset leaves no Connection behind
