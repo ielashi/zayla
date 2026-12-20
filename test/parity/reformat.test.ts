@@ -2,13 +2,12 @@
  * `zayla reformat`, run once at the cutover to the Rust backend (ADR 0005):
  * it rewrites every Library file the way the backend writes it, so every
  * formatting difference lands in one diff, and leaves what the files mean
- * alone. The `reader` sees the same Library afterwards as before.
- *
- * Only a backend whose usage names `reformat` has it (the TypeScript one
- * doesn't), so these tests run only when the `writer` is one.
+ * alone. The `reader` sees the same Library afterwards as before: at the
+ * cutover, run with the Rust backend as `writer` and the TypeScript one as
+ * `reader`, this showed the previous version still reads a reformatted Library.
  */
 
-import { afterAll, afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { browser, PIXEL, pdfOf } from "./archive.ts";
@@ -28,12 +27,6 @@ afterEach(async () => {
   zayla = null;
   await rm(library, { recursive: true, force: true });
 });
-
-const probe = await newLibrary();
-const hasReformat = (await writer.run(probe, ["help"])).stdout.includes(
-  "zayla reformat",
-);
-afterAll(() => rm(probe, { recursive: true, force: true }));
 
 /** A Library with something in every kind of file, and the hashes of its Documents. */
 async function fullLibrary() {
@@ -140,63 +133,52 @@ async function whatTheReaderSees(
   return { cli, server };
 }
 
-test.skipIf(!hasReformat)(
-  "reformat rewrites the Library's files, and the reader sees the same Library afterwards",
-  async () => {
-    const { letter, shot, owner } = await fullLibrary();
-    const before = await whatTheReaderSees([letter, shot], owner.cookie);
-    const written = await libraryFiles();
+test("reformat rewrites the Library's files, and the reader sees the same Library afterwards", async () => {
+  const { letter, shot, owner } = await fullLibrary();
+  const before = await whatTheReaderSees([letter, shot], owner.cookie);
+  const written = await libraryFiles();
 
-    const reformatted = await writer.run(library, ["reformat"]);
+  const reformatted = await writer.run(library, ["reformat"]);
 
-    expect(reformatted.stderr).toBe("");
-    expect(reformatted.exitCode).toBe(0);
-    expect(reformatted.stdout).toMatch(/^reformatted \d+ of 4 files\n$/);
-    expect(await libraryFiles()).not.toEqual({});
-    expect(Object.keys(await libraryFiles()).sort()).toEqual(
-      Object.keys(written).sort(),
-    );
-    expect(await whatTheReaderSees([letter, shot], owner.cookie)).toEqual(
-      before,
-    );
-  },
-);
+  expect(reformatted.stderr).toBe("");
+  expect(reformatted.exitCode).toBe(0);
+  expect(reformatted.stdout).toMatch(/^reformatted \d+ of 4 files\n$/);
+  expect(await libraryFiles()).not.toEqual({});
+  expect(Object.keys(await libraryFiles()).sort()).toEqual(
+    Object.keys(written).sort(),
+  );
+  expect(await whatTheReaderSees([letter, shot], owner.cookie)).toEqual(before);
+});
 
-test.skipIf(!hasReformat)(
-  "a file written another way is rewritten, and reformatting again changes nothing",
-  async () => {
-    const { shot } = await fullLibrary();
-    const record = join("about", shot, "document.yaml");
-    // The same record as the fixture wrote it, in flow style.
-    const flow = `{ filename: shot.png, ext: png, mime: image/png, bytes: ${PIXEL.length}, status: imported, added_at: "2026-01-03T03:04:05.000Z" }\n`;
-    await Bun.write(join(library, record), flow);
+test("a file written another way is rewritten, and reformatting again changes nothing", async () => {
+  const { shot } = await fullLibrary();
+  const record = join("about", shot, "document.yaml");
+  // The same record as the fixture wrote it, in flow style.
+  const flow = `{ filename: shot.png, ext: png, mime: image/png, bytes: ${PIXEL.length}, status: imported, added_at: "2026-01-03T03:04:05.000Z" }\n`;
+  await Bun.write(join(library, record), flow);
 
-    expect((await writer.run(library, ["reformat"])).exitCode).toBe(0);
-    const once = await libraryFiles();
-    expect(once[record]).not.toBe(flow);
+  expect((await writer.run(library, ["reformat"])).exitCode).toBe(0);
+  const once = await libraryFiles();
+  expect(once[record]).not.toBe(flow);
 
-    expect(await writer.run(library, ["reformat"])).toEqual({
-      exitCode: 0,
-      stdout: "reformatted 0 of 4 files\n",
-      stderr: "",
-    });
-    expect(await libraryFiles()).toEqual(once);
-    const listed = await reader.run(library, ["list"]);
-    expect(listed.stdout).toContain(
-      `${shot}  imported    2026-01-03T03:04:05.000Z  shot.png`,
-    );
-  },
-);
+  expect(await writer.run(library, ["reformat"])).toEqual({
+    exitCode: 0,
+    stdout: "reformatted 0 of 4 files\n",
+    stderr: "",
+  });
+  expect(await libraryFiles()).toEqual(once);
+  const listed = await reader.run(library, ["list"]);
+  expect(listed.stdout).toContain(
+    `${shot}  imported    2026-01-03T03:04:05.000Z  shot.png`,
+  );
+});
 
-test.skipIf(!hasReformat)(
-  "reformat changes the Library, so it waits for the server to stop",
-  async () => {
-    await fullLibrary();
-    zayla = await writer.start(library);
-    const refused = await writer.run(library, ["reformat"]);
-    expect(refused.exitCode).toBe(1);
-    expect(refused.stderr).toContain(
-      "is using this library. Stop the server, or make this change in the web interface.",
-    );
-  },
-);
+test("reformat changes the Library, so it waits for the server to stop", async () => {
+  await fullLibrary();
+  zayla = await writer.start(library);
+  const refused = await writer.run(library, ["reformat"]);
+  expect(refused.exitCode).toBe(1);
+  expect(refused.stderr).toContain(
+    "is using this library. Stop the server, or make this change in the web interface.",
+  );
+});

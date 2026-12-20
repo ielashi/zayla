@@ -1,21 +1,30 @@
 # Parity harness
 
-A black-box suite that defines how Zayla's backend behaves, so the same tests
-can run against the TypeScript backend and the Rust one
-([ADR 0005](../../docs/adr/0005-the-backend-is-rewritten-in-rust.md)). It talks
+A black-box suite that defines how Zayla's backend behaves. It was written
+against the TypeScript backend and kept the Rust one to the same behaviour
+([ADR 0005](../../docs/adr/0005-the-backend-is-rewritten-in-rust.md)); now that
+the Rust backend is the only one, it is that backend's specification. It talks
 to Zayla only at the process boundary: it writes a Library folder, starts the
 server or runs the CLI from a command, drives it over HTTP, MCP or argv, and
 checks the responses and the Library files afterwards. **Nothing here may
-import from `src/`.**
+import Zayla's code.**
 
 ## Running it
 
 ```sh
-bun run parity                 # against the TypeScript backend
+bun run parity             # build target/debug/zayla, run the harness against it
+bun run parity --update    # rewrite expected-failures.txt to the tests that fail now
 ```
 
-Point it at another backend with environment variables. Each takes a command
-as words separated by spaces or as a JSON array:
+`cargo build` runs `bun build` for the frontend the binary embeds, so it needs
+`bun install` first. The run is checked against
+[`expected-failures.txt`](expected-failures.txt), one test per line, named
+`<file> > <describe blocks> > <test>`. It is empty, and the run fails when a
+test fails that isn't on it, when a test on it passes, or when it names a test
+that doesn't exist.
+
+Point the harness at another backend with environment variables. Each takes a
+command as words separated by spaces or as a JSON array:
 
 | Variable | What it sets |
 |---|---|
@@ -24,41 +33,11 @@ as words separated by spaces or as a JSON array:
 | `PARITY_WRITER_SERVER`, `PARITY_WRITER_CLI` | Override them for `writer`, the backend that changes the Library. |
 | `PARITY_READER_SERVER`, `PARITY_READER_CLI` | Override them for `reader`, the backend that checks it. |
 
-Unset, every command runs the TypeScript backend (`bun src/cli.ts …`). The four
-pairings:
-
-```sh
-bun run parity                                                        # TS alone
-PARITY_SERVER="zayla serve" PARITY_CLI="zayla" bun run parity         # Rust alone
-PARITY_READER_SERVER="zayla serve" PARITY_READER_CLI="zayla" bun run parity   # TS writes, Rust reads
-PARITY_WRITER_SERVER="zayla serve" PARITY_WRITER_CLI="zayla" bun run parity   # Rust writes, TS reads
-```
-
-## Against the Rust backend
-
-The Rust backend lives in the Cargo workspace at the repository's root
-(`crates/core`, `crates/server`, `crates/cli`; the binary is `zayla`). Until
-it reaches parity it fails some of the harness, so its run is checked against
-[`expected-failures.txt`](expected-failures.txt), one test per line, named
-`<file> > <describe blocks> > <test>`:
-
-```sh
-bun run parity:rust            # build target/debug/zayla, run the harness against it, check the list
-bun run parity:rust --update   # rewrite the list to exactly the tests that fail now
-```
-
-The run fails when a test not on the list fails, when a test on the list
-passes, or when the list names a test that doesn't exist, so the list can only
-shrink:
-
-- When your change makes a test pass, delete its line. Each line stands
-  alone, so changes that fix different tests don't collide.
-- When a new harness test is added that Rust doesn't pass yet, add its line,
-  or run `--update` and check the diff only adds lines.
-
-`PARITY_SERVER` and `PARITY_CLI`, when set, override `target/debug/zayla`.
-`cargo build` runs `bun build` for the frontend the binary embeds, so it needs
-`bun install` first.
+Unset, every command runs `target/debug/zayla`. With `writer` and `reader` set
+to different backends, the harness checks that each reads what the other
+wrote: this is how, at the cutover, the Rust backend was shown to read the
+TypeScript backend's Libraries and the reverse, so that rolling back is
+running the previous image on the same Library.
 
 A backend is started with only `PATH`, `LIBRARY_DIR` and, when a test names
 them, `ZAYLA_URL` and `OPENROUTER_BASE_URL` (where it reaches OpenRouter,

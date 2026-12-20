@@ -3,16 +3,16 @@
  * the pages of the entities below them, the paths that address all of those, and
  * the mapping from a path back to one.
  *
- * The paths are enumerated here rather than matched by a catch-all, and this one
- * list is what both ends read: the server registers exactly these paths, and the
- * browser resolves the address bar against them. That is what makes an
+ * The paths are enumerated here rather than matched by a catch-all: the server
+ * registers exactly these paths (`crates/server/src/frontend.rs` repeats them),
+ * and the browser resolves the address bar against them. That is what makes an
  * unrecognized address answer as not found instead of quietly rendering the
- * application shell — the two ends cannot disagree about what exists.
+ * application shell.
  *
  * An entity's page is the one address that cannot be settled here: whether
  * `/people/12` exists depends on whether the Library holds that Person, which is
  * a question for the server. What this module decides is the shape of such an
- * address and which entity it names; see serve.ts for the answer to the rest.
+ * address and which entity it names; the server answers the rest.
  *
  * Nothing here touches the DOM or the network, which is what makes it testable.
  */

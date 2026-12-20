@@ -1,7 +1,8 @@
 /**
- * Run the parity harness against a backend that doesn't pass all of it yet
- * (the Rust one), and check the result against `expected-failures.txt`: the
- * tests that backend is known to fail, one per line.
+ * Run the parity harness, and check the result against
+ * `expected-failures.txt`: the tests the backend is known to fail, one per
+ * line. The list is empty; it is there so that a backend being brought to
+ * parity can be checked against what it doesn't pass yet.
  *
  * The run fails when a test not on the list fails, when a test on the list
  * passes (take it off: the list only ever shrinks), or when the list names a
@@ -10,9 +11,9 @@
  *
  *   bun test/parity/expected-failures.ts [--update]
  *
- * The backend is the one `PARITY_SERVER` and `PARITY_CLI` name (see
- * README.md), the Rust debug build in `target/debug/zayla` when they are
- * unset.
+ * The backend is the one `backend.ts` runs: the Rust debug build in
+ * `target/debug/zayla`, unless `PARITY_SERVER` and `PARITY_CLI` (see
+ * README.md) name another.
  */
 
 import { mkdtemp, rm } from "node:fs/promises";
@@ -21,7 +22,6 @@ import { join, relative } from "node:path";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const LIST = join(import.meta.dir, "expected-failures.txt");
-const RUST = join(ROOT, "target", "debug", "zayla");
 
 /** One test's outcome, by the name the list knows it by. */
 export type Outcome = { name: string; passed: boolean };
@@ -91,9 +91,9 @@ export function problems(outcomes: Outcome[], expected: string[]): string[] {
   ];
 }
 
-const HEADER = `# Parity tests the Rust backend fails, one per line. The list only shrinks:
+const HEADER = `# Parity tests the backend fails, one per line. The list only shrinks:
 # remove a test's line once it passes. Regenerate with
-#   bun run parity:rust --update
+#   bun run parity --update
 # See test/parity/README.md.
 `;
 
@@ -111,11 +111,6 @@ async function main() {
         `--reporter-outfile=${report}`,
       ],
       {
-        env: {
-          ...process.env,
-          PARITY_SERVER: process.env.PARITY_SERVER || `${RUST} serve`,
-          PARITY_CLI: process.env.PARITY_CLI || RUST,
-        },
         stdout: "inherit",
         stderr: "inherit",
       },

@@ -1,5 +1,5 @@
 start:
-  bun run src/cli.ts serve
+  cargo run --release -p zayla-cli -- serve
 
 # Run Biome lint and TypeScript typecheck
 lint:

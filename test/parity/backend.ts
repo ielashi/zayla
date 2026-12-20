@@ -12,7 +12,8 @@
  *
  * There are two backends, so that one can write a Library and another read it:
  * a test changes the Library through `writer` and checks it through `reader`.
- * Both are the TypeScript backend unless the environment says otherwise (see
+ * Both are the Rust backend's debug build (`target/debug/zayla`, which
+ * `bun run parity` builds) unless the environment says otherwise (see
  * README.md):
  *
  * - `PARITY_SERVER`, `PARITY_CLI`: the commands for both.
@@ -24,12 +25,9 @@
 
 import { join } from "node:path";
 
-/** The TypeScript backend's CLI. */
-const TYPESCRIPT_CLI = [
-  "bun",
-  // The tests name everything the backend reads; a developer's .env mustn't.
-  "--no-env-file",
-  join(import.meta.dir, "..", "..", "src", "cli.ts"),
+/** The Rust backend's CLI, as `cargo build -p zayla-cli` leaves it. */
+const RUST_CLI = [
+  join(import.meta.dir, "..", "..", "target", "debug", "zayla"),
 ];
 
 /** A command as an environment variable gives it, or null when it is unset. */
@@ -142,15 +140,15 @@ export function backend(commands: {
   };
 }
 
-/** The backend in one role, from the environment, falling back to TypeScript. */
+/** The backend in one role, from the environment, falling back to the Rust debug build. */
 function fromEnvironment(role: "WRITER" | "READER"): Backend {
   const env = process.env;
   const cli =
     parseCommand(env[`PARITY_${role}_CLI`]) ??
     parseCommand(env.PARITY_CLI) ??
-    TYPESCRIPT_CLI;
+    RUST_CLI;
   const server = parseCommand(env[`PARITY_${role}_SERVER`]) ??
-    parseCommand(env.PARITY_SERVER) ?? [...TYPESCRIPT_CLI, "serve"];
+    parseCommand(env.PARITY_SERVER) ?? [...RUST_CLI, "serve"];
   return backend({ server, cli });
 }
 

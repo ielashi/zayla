@@ -1,12 +1,10 @@
 /**
- * What crosses the frontend↔backend wire boundary: the types both ends read.
+ * What crosses the frontend↔backend wire boundary: the JSON the Rust server
+ * sends and the frontend reads. The server doesn't import these types (ADR
+ * 0005); the parity harness checks it keeps to them.
  *
  * This module is deliberately dependency-free (no Bun, no DOM, no other project
- * imports) so the browser build and the server can both import it, and so the
- * frontend's DOM-flavoured typecheck never drags in server-only code. The
- * vocabulary of the domain that both ends need — what kind of thing a name
- * names, and the part it played — is therefore declared here and read from here
- * by the domain modules too, as `Party` already is.
+ * imports), so any frontend module can import it.
  */
 
 /** "needs_ocr" is legacy: pre-vision rows flagged for a pass that listPending now picks up. */

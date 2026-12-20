@@ -1,4 +1,4 @@
-# Parity tests the Rust backend fails, one per line. The list only shrinks:
+# Parity tests the backend fails, one per line. The list only shrinks:
 # remove a test's line once it passes. Regenerate with
-#   bun run parity:rust --update
+#   bun run parity --update
 # See test/parity/README.md.

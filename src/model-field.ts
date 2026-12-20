@@ -6,8 +6,9 @@
  * types, because the server's typecheck, which has none, reads it too, and so
  * the tests can hand it the real page without running it.
  */
-import { RECOMMENDED_MODEL } from "./core/openrouter.ts";
+
 import { html, setHtml } from "./html.ts";
+import { RECOMMENDED_MODEL } from "./openrouter.ts";
 import type { ProviderKind } from "./shared.ts";
 
 /** As much of a document as a Model field needs. */

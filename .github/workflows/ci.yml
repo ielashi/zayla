@@ -24,7 +24,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # pdftoppm / pdftotext, used by src/core/render.ts and exercised by the tests.
+      # pdftoppm / pdftotext, which the backend draws PDFs with; the harness exercises it.
       - name: Install poppler
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
 
@@ -39,12 +39,8 @@ jobs:
       - name: Test
         run: bun test --path-ignore-patterns="test/parity/**"
 
-      # The black-box suite every backend must pass; see test/parity/README.md.
-      - name: Parity harness (TypeScript backend)
-        run: bun run parity
-
-      # The Rust backend (ADR 0005). Building it runs `bun build` for the
-      # frontend it embeds, so it comes after `bun install`.
+      # The backend (ADR 0005). Building it runs `bun build` for the frontend
+      # it embeds, so it comes after `bun install`.
       - name: Rust format
         run: cargo fmt --check
 
@@ -54,19 +50,6 @@ jobs:
       - name: Rust tests
         run: cargo test
 
-      # Checked against test/parity/expected-failures.txt, which may only shrink.
-      - name: Parity harness (Rust backend)
-        run: bun run parity:rust
-
-      # Each backend reads the Library the other wrote (ADR 0005's cutover).
-      - name: Parity harness (TypeScript writes, Rust reads)
+      # The black-box suite the backend must pass; see test/parity/README.md.
+      - name: Parity harness
         run: bun run parity
-        env:
-          PARITY_READER_SERVER: ${{ github.workspace }}/target/debug/zayla serve
-          PARITY_READER_CLI: ${{ github.workspace }}/target/debug/zayla
-
-      - name: Parity harness (Rust writes, TypeScript reads)
-        run: bun run parity
-        env:
-          PARITY_WRITER_SERVER: ${{ github.workspace }}/target/debug/zayla serve
-          PARITY_WRITER_CLI: ${{ github.workspace }}/target/debug/zayla
