@@ -14,5 +14,4 @@ path = "src/main.rs"
 [dependencies]
 zayla-core.workspace = true
 zayla-server.workspace = true
-clap.workspace = true
 tokio.workspace = true
