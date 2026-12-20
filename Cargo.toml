@@ -25,6 +25,8 @@ libc = "0.2"
 mime_guess = "2"
 percent-encoding = "2"
 regex = "1"
+# MCP over Streamable HTTP, served statelessly with JSON responses (ADR 0004).
+rmcp = { version = "3.16", default-features = false, features = ["server", "transport-streamable-http-server"] }
 # Blocking, so the core needs no async runtime; rustls, so no system TLS library.
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
@@ -35,6 +37,7 @@ serde_norway = "0.9"
 sha2 = "0.10"
 tempfile = "3"
 unicode-normalization = "0.1"
+tower-service = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "fs"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }

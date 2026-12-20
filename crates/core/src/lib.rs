@@ -20,12 +20,11 @@
 //! - [`entities`]: browsing them: the listing, one entity's page, look-alikes.
 //! - [`provider`]: each user's Provider, and the models an address offers.
 //! - [`enrichment`]: a Document read by a model at a Provider, and filed.
-//!
-//! Areas still to come each get their own module beside these: `search` and
-//! `connections`.
+//! - [`connections`]: the agents each user let read the Library, and their refresh tokens.
 
 pub mod appearances;
 pub mod auth;
+pub mod connections;
 pub mod document_edits;
 pub mod documents;
 pub mod enrichment;

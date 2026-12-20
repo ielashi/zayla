@@ -9,6 +9,7 @@ use zayla_core::auth::zayla_url::ZaylaUrl;
 use zayla_core::render::{Poppler, Renderer};
 
 use crate::auth::Ceremonies;
+use crate::oauth::Grants;
 
 /// The app's state. The Library sits behind a lock held only briefly: a
 /// handler that does slow work (running a renderer, calling a Provider)
@@ -26,6 +27,8 @@ pub struct AppState {
     /// The Setup code printed at start, while the Library had no user; None
     /// when it started with one, and so printed none.
     pub(crate) setup_code: Option<Arc<str>>,
+    /// Connected apps' clients, codes and access tokens, in memory only.
+    pub(crate) grants: Arc<Grants>,
 }
 
 impl AppState {
@@ -40,6 +43,7 @@ impl AppState {
             passkeys: None,
             ceremonies: Arc::default(),
             setup_code,
+            grants: Arc::default(),
         }
     }
 

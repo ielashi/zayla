@@ -10,10 +10,11 @@
 //! - [`document_changes`]: adding Documents, the Owner's date, and Delete.
 //! - [`entities`]: Persons, Organizations, Merges and Me, and their addresses.
 //! - [`provider`]: each user's Provider and Reading languages, and having a Document read.
+//! - [`search`]: `/api/search`, the Documents a query finds.
+//! - [`oauth`]: Zayla as the OAuth authorization server connected agents use.
+//! - [`mcp`]: `/mcp`, the Library as a connected agent reads it.
+//! - [`connections`]: `/api/connections`, the connected apps Settings lists and removes.
 //! - [`frontend`]: the embedded frontend, and the not-found answers.
-//!
-//! Areas still to come each get their own module beside these: `search`,
-//! `connections`, `oauth` and `mcp`.
 
 use std::future::Future;
 use std::io;
@@ -24,10 +25,13 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
 pub mod auth;
+pub mod connections;
 pub mod document_changes;
 pub mod documents;
 pub mod entities;
 pub mod frontend;
+pub mod mcp;
+pub mod oauth;
 pub mod provider;
 pub mod search;
 pub mod session;
@@ -46,6 +50,9 @@ pub fn router(state: AppState) -> Router {
         .merge(document_changes::routes())
         .merge(entities::routes())
         .merge(provider::routes())
+        .merge(oauth::routes())
+        .merge(mcp::routes())
+        .merge(connections::routes())
         .merge(frontend::routes())
         .fallback(frontend::not_found)
         .with_state(state)
