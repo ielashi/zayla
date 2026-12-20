@@ -4,12 +4,14 @@
 //! that work on one area rarely touches another's files:
 //!
 //! - [`session`]: the gate, which reads the session cookie for the signed-in user.
+//! - [`auth`]: `/api/auth`, passwords, passkeys and signing out.
+//! - [`setup`]: `/api/setup`, claiming a Library with no user.
 //! - [`documents`]: `/api/documents` and what hangs off a Document.
 //! - [`frontend`]: the embedded frontend, and the not-found answers.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `entities` (Persons, Organizations, Merges and Me), `provider`, `auth`
-//! (passwords and passkeys), `setup`, `connections`, `oauth` and `mcp`.
+//! `entities` (Persons, Organizations, Merges and Me), `provider`,
+//! `connections`, `oauth` and `mcp`.
 
 use std::future::Future;
 use std::io;
@@ -18,11 +20,12 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use zayla_core::Library;
 
+pub mod auth;
 pub mod documents;
 pub mod frontend;
 pub mod session;
+pub mod setup;
 mod state;
 
 pub use state::AppState;
@@ -30,6 +33,8 @@ pub use state::AppState;
 /// The whole app over `state`.
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .merge(auth::routes())
+        .merge(setup::routes())
         .merge(documents::routes())
         .merge(frontend::routes())
         .fallback(frontend::not_found)
@@ -41,20 +46,28 @@ pub fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "not found").into_response()
 }
 
-/// Serve `library` on `port` (0 for one the system picks) until `shutdown`
-/// completes. Says where it serves on standard output first, which is how the
-/// parity harness finds it. The Library, and with it the lock, is let go of
-/// when this returns.
+/// Serve the Library in `state` on `port` (0 for one the system picks) until
+/// `shutdown` completes. Says where it serves on standard output first, which
+/// is how the parity harness finds it, after the Setup code when the Library
+/// has no user. The Library, and with it the lock, is let go of when this
+/// returns.
 pub async fn serve(
-    library: Library,
+    state: AppState,
     port: u16,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> io::Result<()> {
     let listener = bind(port).await?;
     let port = listener.local_addr()?.port();
+    if let Some(code) = state.setup_code() {
+        println!("This Library has no owner yet. Setup code: {code}");
+    }
     println!("serving the library at http://localhost:{port}/");
+    match &state.zayla_url {
+        Some(url) => println!("passkeys for {}", url.origin),
+        None => println!("passkeys off: set ZAYLA_URL to the address Zayla is opened at"),
+    }
     println!("Ctrl-C to stop.");
-    axum::serve(listener, router(AppState::new(library)))
+    axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown)
         .await
 }

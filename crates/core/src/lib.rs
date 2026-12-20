@@ -10,12 +10,13 @@
 //! - [`lock`]: the one-writer lock.
 //! - [`documents`]: finding and listing Documents.
 //! - [`reading_languages`]: which of a Document's texts a user is shown.
-//! - [`auth`]: users' sessions (and, later, passwords and passkeys).
+//! - [`auth`]: users, their sessions, passwords and passkeys, and `ZAYLA_URL`.
+//! - [`setup`]: claiming a Library with no user, guarded by the Setup code.
 //! - [`render`]: the renderer interface for PDFs, and poppler behind it.
 //!
 //! Areas still to come each get their own module beside these: `search`,
 //! `naming` (Persons, Organizations and Merges), `enrichment`, `ingest`
-//! (adding and deleting Documents), `setup` and `connections`.
+//! (adding and deleting Documents) and `connections`.
 
 pub mod auth;
 pub mod documents;
@@ -24,5 +25,6 @@ pub mod library;
 pub mod lock;
 pub mod reading_languages;
 pub mod render;
+pub mod setup;
 
 pub use library::{Library, OpenError};

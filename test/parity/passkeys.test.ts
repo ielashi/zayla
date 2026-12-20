@@ -337,8 +337,7 @@ test("a passkey sign-in requires user verification, and a passkey that doesn't v
 
   const { options } = await signInOptions(zayla);
   expect(
-    (options as SignInOptions & { userVerification?: string })
-      .userVerification,
+    (options as SignInOptions & { userVerification?: string }).userVerification,
   ).toBe("required");
   await expect(signInWithPasskey(zayla, device)).rejects.toThrow("400");
 });

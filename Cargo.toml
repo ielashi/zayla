@@ -26,9 +26,23 @@ mime_guess = "2"
 percent-encoding = "2"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+serde_cbor_2 = "0.13"
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_norway = "0.9"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "fs"] }
+url = "2"
 uuid = { version = "1", features = ["v4"] }
-webauthn-rs = { version = "0.6", features = ["danger-credential-internals"] }
+# Passkeys: credentials stored in @simplewebauthn's format are rebuilt as
+# webauthn-rs's own (danger-credential-internals), and sign-in is usernameless
+# (conditional-ui gives the discoverable ceremony).
+webauthn-rs = { version = "0.6", features = ["conditional-ui", "danger-credential-internals"] }
+webauthn-rs-proto = "=0.6.3"
+
+# Password hashes take 64 MiB and two passes, far too slow unoptimised for
+# the debug build the parity harness runs.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
