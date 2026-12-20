@@ -161,7 +161,7 @@ impl Library {
 
 /// "Newest first", as the gallery's Newest sorts: by date descending with the
 /// undated last, then the latest filed first.
-fn newest_first(a: &Document, b: &Document) -> std::cmp::Ordering {
+pub fn newest_first(a: &Document, b: &Document) -> std::cmp::Ordering {
     fn dated(d: &Document) -> Option<&str> {
         d.date().filter(|date| !date.is_empty())
     }
