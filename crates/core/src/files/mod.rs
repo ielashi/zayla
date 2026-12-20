@@ -3,12 +3,14 @@
 //! serde type, whose field order is the order the TypeScript backend writes.
 
 use std::fmt;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub mod document;
+pub mod naming;
 pub mod user;
 
 /// A Document's Original: `objects/<hash>.<ext>`, or `objects/<hash>` without an extension.
@@ -103,4 +105,38 @@ where
     T: Default + Deserialize<'de>,
 {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// Write `bytes` to `path` whole or not at all: to a temporary file beside it,
+/// synced, then renamed into place, as the TypeScript backend does.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let temp = dir.join(format!(
+        "{name}.{}.{}.tmp",
+        std::process::id(),
+        uuid::Uuid::new_v4()
+    ));
+    let written = (|| {
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&temp, path)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written?;
+    // Best effort: the rename lasting through a crash.
+    if let Ok(dir) = std::fs::File::open(dir) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
+}
+
+/// Write `value` to `path` as YAML, whole or not at all.
+pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    let text = serde_norway::to_string(value).map_err(io::Error::other)?;
+    write_atomic(path, text.as_bytes())
 }

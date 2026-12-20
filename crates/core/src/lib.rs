@@ -12,16 +12,26 @@
 //! - [`reading_languages`]: which of a Document's texts a user is shown.
 //! - [`auth`]: users' sessions (and, later, passwords and passkeys).
 //! - [`render`]: the renderer interface for PDFs, and poppler behind it.
+//! - [`ingest`]: adding Documents, by content, and Deleting them.
+//! - [`document_edits`]: what the owner sets on a Document, the Owner's date.
+//! - [`appearances`]: the names a reading names, and when two spellings are one.
+//! - [`naming`]: Persons, Organizations, Merges and Me (`naming.yaml`).
+//! - [`entities`]: browsing them: the listing, one entity's page, look-alikes.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `naming` (Persons, Organizations and Merges), `enrichment`, `ingest`
-//! (adding and deleting Documents), `setup` and `connections`.
+//! `enrichment`, `setup` and `connections`.
 
+pub mod appearances;
 pub mod auth;
+pub mod document_edits;
 pub mod documents;
+pub mod entities;
 pub mod files;
+mod index_hooks;
+pub mod ingest;
 pub mod library;
 pub mod lock;
+pub mod naming;
 pub mod reading_languages;
 pub mod render;
 

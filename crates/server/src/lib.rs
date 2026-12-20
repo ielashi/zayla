@@ -20,7 +20,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use zayla_core::Library;
 
+pub mod document_changes;
 pub mod documents;
+pub mod entities;
 pub mod frontend;
 pub mod session;
 mod state;
@@ -31,6 +33,8 @@ pub use state::AppState;
 pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(documents::routes())
+        .merge(document_changes::routes())
+        .merge(entities::routes())
         .merge(frontend::routes())
         .fallback(frontend::not_found)
         .with_state(state)
