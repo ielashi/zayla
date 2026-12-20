@@ -39,18 +39,24 @@ export class PasskeyDevice {
   readonly #origin: string;
   readonly #rpId: string;
   readonly #backedUp: boolean;
+  readonly #verifiesUser: boolean;
   #counter = 0;
   #userHandle: string | null = null;
 
   /**
    * A new passkey for the Zayla opened at `origin`. One that is `backedUp`
    * (synced, like an iCloud Keychain passkey) says so in every answer;
-   * otherwise it is a single-device key.
+   * otherwise it is a single-device key. One that doesn't `verifiesUser`
+   * answers with user presence alone, as a security key without a PIN does.
    */
-  constructor(origin: string, options: { backedUp?: boolean } = {}) {
+  constructor(
+    origin: string,
+    options: { backedUp?: boolean; verifiesUser?: boolean } = {},
+  ) {
     this.#origin = new URL(origin).origin;
     this.#rpId = new URL(origin).hostname;
     this.#backedUp = options.backedUp ?? false;
+    this.#verifiesUser = options.verifiesUser ?? true;
     const { privateKey, publicKey } = generateKeyPairSync("ec", {
       namedCurve: "P-256",
     });
@@ -83,7 +89,8 @@ export class PasskeyDevice {
 
   #flags(extra = 0) {
     const backup = this.#backedUp ? BACKUP_ELIGIBLE | BACKED_UP : 0;
-    return USER_PRESENT | USER_VERIFIED | backup | extra;
+    const verified = this.#verifiesUser ? USER_VERIFIED : 0;
+    return USER_PRESENT | verified | backup | extra;
   }
 
   #clientData(type: "webauthn.create" | "webauthn.get", challenge: string) {
