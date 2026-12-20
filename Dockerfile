@@ -1,9 +1,25 @@
 # Published to ghcr.io/ielashi/zayla for amd64 and arm64; see
 # .github/workflows/image.yml and "Install with Docker" in the README.
 
-# The Rust binary, with the frontend `bun build` makes embedded in it (ADR 0005).
-FROM rust:1.100-bookworm AS build
+# The Rust binary, with the frontend `bun build` makes and MuPDF built in
+# (ADR 0005), linked statically against musl. It is built on the machine's own
+# platform and cross-compiled for the image's with Zig, which is much faster
+# than building under emulation.
+FROM --platform=$BUILDPLATFORM rust:1.100-bookworm AS build
+ARG TARGETARCH
 COPY --from=oven/bun:1.3.11 /usr/local/bin/bun /usr/local/bin/bun
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libclang-dev python3-pip \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip3 install --no-cache-dir --break-system-packages \
+         cargo-zigbuild==0.24.1 ziglang==0.14.1
+# The Rust target, and the ELF flavour Zig's linker writes MuPDF's built-in
+# fonts in (as the host's `ld` would only for its own platform).
+RUN case "$TARGETARCH" in \
+      amd64) echo x86_64-unknown-linux-musl elf_x86_64 ;; \
+      arm64) echo aarch64-unknown-linux-musl aarch64linux ;; \
+      *) echo "no target for $TARGETARCH" >&2; exit 1 ;; \
+    esac > /target && rustup target add "$(cut -d' ' -f1 /target)"
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -15,26 +31,25 @@ COPY public ./public
 COPY src ./src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/target \
-    cargo build --release --locked -p zayla-cli \
-    && cp target/release/zayla /usr/local/bin/zayla
+    read -r target emulation < /target \
+    && LD="python3 -m ziglang ld.lld -m $emulation" \
+       cargo zigbuild --release --locked -p zayla-cli --target "$target" \
+    && cp "target/$target/release/zayla" /usr/local/bin/zayla \
+    && mkdir /data
 
-FROM debian:bookworm-slim
+# Nothing but the binary, CA certificates, /tmp and time zones.
+FROM gcr.io/distroless/static-debian12
 LABEL org.opencontainers.image.source=https://github.com/ielashi/zayla \
       org.opencontainers.image.description="A personal archive for your documents" \
       org.opencontainers.image.licenses=AGPL-3.0-only
-# pdftoppm / pdftotext, which draw PDFs' thumbnails and pages.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends poppler-utils \
-    && rm -rf /var/lib/apt/lists/*
-# uid 1000, as the image has always run, so an existing Library stays writable.
-RUN groupadd --gid 1000 zayla \
-    && useradd --uid 1000 --gid 1000 --no-create-home --shell /usr/sbin/nologin zayla \
-    && mkdir -p /data && chown zayla:zayla /data
 COPY --from=build /usr/local/bin/zayla /usr/local/bin/zayla
+# uid 1000, as the image has always run, so an existing Library stays writable.
+COPY --from=build --chown=1000:1000 /data /data
 ENV LIBRARY_DIR=/data PORT=3000
-USER zayla
+USER 1000:1000
 EXPOSE 3000
-# Healthy when GET / answers 2xx. Bash's /dev/tcp, so the image needs no curl.
+# Healthy when GET / answers 2xx, asked by the binary itself: the image has
+# no shell or curl.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
-  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/$PORT && printf 'GET / HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 2[0-9][0-9] '"]
+  CMD ["zayla", "healthcheck"]
 CMD ["zayla", "serve"]
