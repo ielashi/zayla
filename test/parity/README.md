@@ -35,8 +35,11 @@ PARITY_WRITER_SERVER="zayla serve" PARITY_WRITER_CLI="zayla" bun run parity   # 
 ```
 
 A backend is started with only `PATH`, `LIBRARY_DIR` and, when a test names
-it, `ZAYLA_URL` in its environment. A server must print the address it serves
-at as the first URL on its standard output and stop on SIGTERM.
+them, `ZAYLA_URL` and `OPENROUTER_BASE_URL` (where it reaches OpenRouter,
+pointed at a fake one) in its environment. A server must print the address it
+serves at as the first URL on its standard output and stop on SIGTERM. With no
+user in the Library, it prints its Setup code (`XXXX-XXXX-XXXX`) on its
+standard output too, and with one, prints none.
 
 ## Writing a test
 
@@ -45,10 +48,10 @@ helpers each live in their own module:
 
 | Module | What it gives a test |
 |---|---|
-| `backend.ts` | `writer` and `reader`: `start(library, { zaylaUrl })` a server, `run(library, args, { input })` the CLI. `signIn` with a password. |
+| `backend.ts` | `writer` and `reader`: `start(library, { zaylaUrl, openRouterUrl })` a server (whose `output()` is what it has printed), `run(library, args, { input })` the CLI. `signIn` with a password. |
 | `library.ts` | The Library fixture writer: `newLibrary`, `writeDocument`, `writeNaming`, `writeUser` (which writes a session and returns its `cookie`, plus passkeys and a Provider). |
 | `provider.ts` | `startFakeProvider`, an OpenAI-compatible `/v1/chat/completions` and `/v1/models`, recording requests; `reading(…)` builds a model's answer. |
-| `passkey.ts` | `PasskeyDevice`, a software authenticator (`register`, `assert`, `stored`), and `signInWithPasskey`. |
+| `passkey.ts` | `PasskeyDevice`, a software authenticator (`register`, `assert`, `stored`; `backedUp` or not, `verifiesUser` or not), and `signInWithPasskey`. |
 | `agent.ts` | `connectedAgent`, an MCP client connected through the whole OAuth flow. |
 | `archive.ts` | Files to add (`PIXEL`, `pdfOf`), `isJpeg`, `browser` (a signed-in browser's calls: `documents`, `upload`, `browse`, `entity`, `search`, `send`), `readYaml` and the API's types. |
 

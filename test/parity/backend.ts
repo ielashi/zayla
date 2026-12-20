@@ -50,12 +50,19 @@ export function parseCommand(raw: string | undefined): string[] | null {
 }
 
 /** A server a test started, at `url` (no trailing slash), until it is stopped. */
-export type RunningZayla = { url: string; stop: () => Promise<void> };
+export type RunningZayla = {
+  url: string;
+  stop: () => Promise<void>;
+  /** Everything it has printed to its standard output so far. */
+  output: () => string;
+};
 
 /** How a test sets up a backend beyond its Library. */
 export type ServerOptions = {
   /** The address the server is told it is opened at (`ZAYLA_URL`); unset by default. */
   zaylaUrl?: string;
+  /** Where it reaches OpenRouter (`OPENROUTER_BASE_URL`), such as a fake one; its default when unset. */
+  openRouterUrl?: string;
 };
 
 /** What a CLI command did. */
@@ -83,6 +90,9 @@ function environment(library: string, options: ServerOptions) {
     PATH: process.env.PATH,
     LIBRARY_DIR: library,
     ...(options.zaylaUrl ? { ZAYLA_URL: options.zaylaUrl } : {}),
+    ...(options.openRouterUrl
+      ? { OPENROUTER_BASE_URL: options.openRouterUrl }
+      : {}),
   };
 }
 
@@ -106,7 +116,8 @@ export function backend(commands: {
         clearTimeout(timer);
       };
       try {
-        return { url: await listeningAt(proc.stdout), stop };
+        const printed = await listeningAt(proc.stdout);
+        return { url: printed.url, stop, output: printed.output };
       } catch (err) {
         proc.kill("SIGKILL");
         const stderr = await new Response(proc.stderr).text();
@@ -151,11 +162,11 @@ export const reader: Backend = fromEnvironment("READER");
 
 /**
  * The address the server says it serves at, read from its output. What it
- * prints after is read and dropped, so the pipe never fills or closes on it.
+ * prints after is read on and kept, so the pipe never fills or closes on it.
  */
 async function listeningAt(
   output: ReadableStream<Uint8Array<ArrayBuffer>>,
-): Promise<string> {
+): Promise<{ url: string; output: () => string }> {
   const reader = output.getReader();
   const decoder = new TextDecoder();
   let seen = "";
@@ -168,14 +179,16 @@ async function listeningAt(
     seen += decoder.decode(value, { stream: true });
     const url = seen.match(/https?:\/\/\S+/)?.[0];
     if (url) {
-      void drain(reader);
-      return url.replace(/\/$/, "");
+      void (async () => {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          seen += decoder.decode(value, { stream: true });
+        }
+      })();
+      return { url: url.replace(/\/$/, ""), output: () => seen };
     }
   }
-}
-
-async function drain(reader: { read(): Promise<{ done: boolean }> }) {
-  while (!(await reader.read()).done) {}
 }
 
 /**
