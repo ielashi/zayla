@@ -600,7 +600,7 @@ impl Library {
             .unwrap_or_default();
         // Its Appearances, learning any new spelling into naming.yaml.
         self.record_appearances(hash)?;
-        self.document_changed(hash);
+        self.reindex_for_search(hash);
         Ok(Outcome::Enriched { title })
     }
 }

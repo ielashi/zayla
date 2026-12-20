@@ -45,7 +45,7 @@ impl Library {
         if let Some(document) = self.documents.get_mut(hash) {
             document.file = file;
         }
-        self.document_changed(hash);
+        self.reindex_for_search(hash);
         Ok(true)
     }
 }

@@ -32,7 +32,6 @@ pub mod enrichment;
 pub mod entities;
 pub mod files;
 pub mod import;
-mod index_hooks;
 pub mod library;
 pub mod lock;
 pub mod naming;

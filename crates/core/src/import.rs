@@ -214,7 +214,7 @@ impl Library {
             },
         );
         self.record_appearances(&hash)?;
-        self.document_changed(&hash);
+        self.reindex_for_search(&hash);
         Ok(Imported {
             hash,
             deduped: false,
@@ -233,7 +233,7 @@ impl Library {
             .map_err(DeleteError::Io)?;
         self.documents.remove(hash);
         self.drop_appearances(hash);
-        self.document_removed(hash);
+        self.reindex_for_search(hash);
         let removed = remove_if_there(std::fs::remove_file(files::object_path(
             &root,
             hash,
