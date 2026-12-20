@@ -83,3 +83,21 @@ generated from Rust; the harness enforces the wire contract.
 passkeys stored in the format `@simplewebauthn` produces and refresh tokens as
 [ADR 0004](0004-agents-connect-over-mcp-with-oauth.md) keeps them, so nobody
 registers or reconnects again.
+
+## At cutover
+
+Recorded on 2026-12-20, just before the TypeScript backend was deleted.
+
+**All four pairings passed** the harness's 292 tests (289 shared, and three
+for `zayla reformat` that run only when the writer has it): TypeScript alone,
+Rust alone, TypeScript writing for Rust and Rust writing for TypeScript. The
+cross pairings needed no fixes. After `zayla reformat`, the TypeScript backend
+reads the Library exactly as it did before.
+
+**Binary size**, on macOS arm64 with Bun 1.3.11 and Rust's default release
+profile, frontend included in both:
+
+| Build | Size |
+|---|---|
+| TypeScript, `bun build --compile src/cli.ts` | 63.7 MB |
+| Rust, `cargo build --release -p zayla-cli` | 17.3 MB |
