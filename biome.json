@@ -31,5 +31,27 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["test/parity/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/src/**"],
+                    "message": "The parity harness reaches Zayla only at the process boundary; see test/parity/README.md."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

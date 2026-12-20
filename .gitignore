@@ -21,3 +21,6 @@ node_modules/
 
 # Local working files: screenshots, one-off scripts. Never committed.
 /.scratch/
+
+# Rust build output
+/target/

@@ -2,7 +2,63 @@
 
 Notable changes to Zayla, newest first. Versions follow
 [Semantic Versioning](https://semver.org), and each one is published as a
-Docker image at `ghcr.io/ielashi/zayla`.
+Docker image at `ghcr.io/ielashi/zayla` and, from the Rust rewrite on, as
+standalone binaries on GitHub Releases.
+
+## [Unreleased]
+
+Zayla's server and `zayla` command are rewritten in Rust
+([ADR 0005](docs/adr/0005-the-backend-is-rewritten-in-rust.md)). They do what
+they did before, over the same Library: nothing to migrate, nobody to sign in
+again, no app to reconnect.
+
+### Upgrading
+
+- **Pull the new image and restart.** `LIBRARY_DIR`, `PORT`, `ZAYLA_URL`, the
+  `/data` volume, uid 1000 and the health check are as they were. The image is
+  much smaller: it is the `zayla` binary on a distroless base, with no Bun,
+  `node_modules`, poppler or shell. `docker exec zayla sh` no longer works;
+  `docker exec zayla zayla <command>` does.
+- **Then run `zayla reformat` once**, with Zayla stopped. The new version
+  writes the Library's YAML files with small differences in formatting
+  (quoting, for example), never in meaning, and only when it changes a file.
+  `zayla reformat` rewrites every Document's record, `naming.yaml` and every
+  user file at once, so those differences land in one change instead of
+  trickling in, which matters if you keep the Library in git or diff its
+  backups. It prints how many files it rewrote, and names any Document record
+  it couldn't read, which it leaves as it is. Running it again rewrites
+  nothing. With Compose:
+
+  ```sh
+  docker compose stop zayla
+  docker compose run --rm zayla zayla reformat
+  docker compose start zayla
+  ```
+
+- **Rolling back** is running the previous image (`ghcr.io/ielashi/zayla:0.4`)
+  on the same Library folder, reformatted or not. Each version reads what the
+  other writes; nothing has to be undone.
+
+### Changed
+
+- **Signing in with a passkey requires user verification**: a PIN, a
+  fingerprint or Face ID. The browser used to be asked for it as preferred;
+  now it is asked for it as required. Zayla already refused a sign-in without
+  it, so every passkey that signs in today keeps working.
+- **PDFs are drawn with MuPDF**, built into Zayla, instead of poppler, which
+  no longer needs installing. New thumbnails and page images may differ a
+  little in their pixels; ones already drawn are kept until `derived/` is
+  deleted.
+- The Docker image is a single, statically linked `zayla` binary on
+  distroless, and its health check is `zayla healthcheck`.
+
+### Added
+
+- `zayla reformat` rewrites every Library file the way this version writes it.
+- **Standalone binaries** for macOS (Apple silicon) and Linux (amd64 and arm64)
+  are attached to each GitHub Release: Zayla without Docker, in one file with
+  nothing else to install.
+- `zayla healthcheck [<port>]` exits 0 when the server on this machine answers.
 
 ## [0.4.0] - 2026-12-20
 

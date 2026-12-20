@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, rust-backend]
   push:
-    branches: [main]
+    branches: [main, rust-backend]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -19,12 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Bun and just come from mise.toml, the same pin used locally.
+      # Bun, just and Rust come from mise.toml, the same pins used locally.
       - uses: jdx/mise-action@v2
 
-      # pdftoppm / pdftotext, used by src/core/render.ts and exercised by the tests.
-      - name: Install poppler
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+      - uses: Swatinem/rust-cache@v2
 
       - run: bun install --frozen-lockfile
 
@@ -35,4 +33,19 @@ jobs:
         run: bun run typecheck
 
       - name: Test
-        run: bun test
+        run: bun test --path-ignore-patterns="test/parity/**"
+
+      # The backend (ADR 0005). Building it runs `bun build` for the frontend
+      # it embeds, so it comes after `bun install`.
+      - name: Rust format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Rust tests
+        run: cargo test
+
+      # The black-box suite the backend must pass; see test/parity/README.md.
+      - name: Parity harness
+        run: bun run parity

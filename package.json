@@ -2,31 +2,27 @@
   "name": "zayla",
   "devDependencies": {
     "@biomejs/biome": "2.5.4",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/bun": "latest",
-    "happy-dom": "^21.0.4"
+    "happy-dom": "^21.0.4",
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "typescript": "^5"
   },
-  "bin": {
-    "zayla": "./src/cli.ts"
-  },
   "private": true,
   "license": "AGPL-3.0-only",
   "scripts": {
-    "dev": "bun --hot src/cli.ts serve",
-    "cli": "bun src/cli.ts",
+    "dev": "cargo run -p zayla-cli -- serve",
+    "cli": "cargo run --quiet -p zayla-cli --",
     "test": "bun test",
+    "parity": "cargo build --quiet -p zayla-cli && bun test/parity/expected-failures.ts",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write --error-on-warnings .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.frontend.json"
   },
   "type": "module",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@simplewebauthn/browser": "^13.3.0",
-    "@simplewebauthn/server": "^13.3.2",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "@simplewebauthn/browser": "^13.3.0"
   }
 }

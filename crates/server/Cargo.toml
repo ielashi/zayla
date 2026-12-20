@@ -1,0 +1,25 @@
+[package]
+name = "zayla-server"
+description = "Zayla's HTTP server: the JSON API, sign-in, OAuth, MCP and the embedded frontend, over the core"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+zayla-core.workspace = true
+axum = { workspace = true, features = ["multipart"] }
+chrono.workspace = true
+include_dir.workspace = true
+mime_guess.workspace = true
+percent-encoding.workspace = true
+rmcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+base64.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tower-service.workspace = true
+url.workspace = true

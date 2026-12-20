@@ -1,29 +1,60 @@
 # Published to ghcr.io/ielashi/zayla for amd64 and arm64; see
 # .github/workflows/image.yml and "Install with Docker" in the README.
-FROM oven/bun:1.3.11 AS deps
-WORKDIR /app
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --production
 
-FROM oven/bun:1.3.11
-LABEL org.opencontainers.image.source=https://github.com/ielashi/zayla \
-      org.opencontainers.image.description="A personal archive for your documents" \
-      org.opencontainers.image.licenses=AGPL-3.0-only
-# pdftoppm / pdftotext, used by src/core/render.ts
+# Bun, to build the frontend in the build stage below. Pinned to the machine's
+# own platform like that stage: a bare `COPY --from=oven/bun` would take the
+# image's platform's binary, which can't run there (`Exec format error`).
+FROM --platform=$BUILDPLATFORM oven/bun:1.3.11 AS bun
+
+# The Rust binary, with the frontend `bun build` makes and MuPDF built in
+# (ADR 0005), linked statically against musl. It is built on the machine's own
+# platform and cross-compiled for the image's with Zig, which is much faster
+# than building under emulation.
+FROM --platform=$BUILDPLATFORM rust:1.100-bookworm AS build
+ARG TARGETARCH
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends poppler-utils \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends libclang-dev python3-pip \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip3 install --no-cache-dir --break-system-packages \
+         cargo-zigbuild==0.24.1 ziglang==0.14.1
+# The Rust target, and the ELF flavour Zig's linker writes MuPDF's built-in
+# fonts in (as the host's `ld` would only for its own platform).
+RUN case "$TARGETARCH" in \
+      amd64) echo x86_64-unknown-linux-musl elf_x86_64 ;; \
+      arm64) echo aarch64-unknown-linux-musl aarch64linux ;; \
+      *) echo "no target for $TARGETARCH" >&2; exit 1 ;; \
+    esac > /target && rustup target add "$(cut -d' ' -f1 /target)"
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
 COPY package.json bun.lock ./
-COPY index.html frontend.ts ./
+RUN bun install --frozen-lockfile
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY index.html frontend.ts tsconfig.json ./
 COPY styles ./styles
 COPY public ./public
 COPY src ./src
-ENV NODE_ENV=production LIBRARY_DIR=/data PORT=3000
-RUN mkdir -p /data && chown bun:bun /data
-USER bun
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/target \
+    read -r target emulation < /target \
+    && LD="python3 -m ziglang ld.lld -m $emulation" \
+       cargo zigbuild --release --locked -p zayla-cli --target "$target" \
+    && cp "target/$target/release/zayla" /usr/local/bin/zayla \
+    && mkdir /data
+
+# Nothing but the binary, CA certificates, /tmp and time zones.
+FROM gcr.io/distroless/static-debian12
+LABEL org.opencontainers.image.source=https://github.com/ielashi/zayla \
+      org.opencontainers.image.description="A personal archive for your documents" \
+      org.opencontainers.image.licenses=AGPL-3.0-only
+COPY --from=build /usr/local/bin/zayla /usr/local/bin/zayla
+# uid 1000, as the image has always run, so an existing Library stays writable.
+COPY --from=build --chown=1000:1000 /data /data
+ENV LIBRARY_DIR=/data PORT=3000
+USER 1000:1000
 EXPOSE 3000
+# Healthy when GET / answers 2xx, asked by the binary itself: the image has
+# no shell or curl.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
-  CMD bun -e 'process.exit((await fetch(`http://127.0.0.1:${process.env.PORT}/`)).ok ? 0 : 1)'
-CMD ["bun", "src/cli.ts", "serve"]
+  CMD ["zayla", "healthcheck"]
+CMD ["zayla", "serve"]

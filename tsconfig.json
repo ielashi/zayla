@@ -26,7 +26,8 @@
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
   },
-  // The browser code is checked separately (with the DOM lib) via
-  // tsconfig.frontend.json, so it stays out of this server-flavoured program.
+  // frontend.ts is checked separately (with the DOM lib) via
+  // tsconfig.frontend.json; this program covers the modules, their tests and
+  // the parity harness, which run under Bun.
   "exclude": ["node_modules", "frontend.ts"]
 }

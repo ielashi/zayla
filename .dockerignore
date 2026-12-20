@@ -1,0 +1,9 @@
+# Kept out of the Docker build context: build output, installed
+# dependencies and anything local.
+.git
+.claude
+target
+node_modules
+library
+.env
+.scratch

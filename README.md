@@ -17,6 +17,8 @@
   ·
   <a href="#install-with-docker">Install</a>
   ·
+  <a href="#install-from-a-release-binary">Binaries</a>
+  ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -121,6 +123,27 @@ claude.ai and the Claude apps connect from Anthropic's cloud, not from your
 device, so Zayla must be reachable from the internet over HTTPS for them.
 Agents that run on the same network as Zayla, such as Claude Code, don't need
 it to be reachable from the internet.
+
+## Install from a release binary
+
+Without Docker, Zayla is one file with nothing else to install. Each
+[release](https://github.com/ielashi/zayla/releases) has it for macOS (Apple
+silicon) and Linux (amd64 and arm64; it runs on any distribution). Download
+the archive for your machine, then:
+
+```sh
+tar -xzf zayla-*.tar.gz
+cd zayla-*/
+LIBRARY_DIR="$HOME/library" ./zayla serve
+```
+
+It serves at `http://localhost:3000` (`PORT` changes it) and prints the
+**Setup code** on first start, as above. The library folder is created if it
+doesn't exist, and holds the same plain files as with Docker. Every setting
+above (`ZAYLA_URL` for passkeys and connected agents) is an environment
+variable here too, and `./zayla help` lists the commands. On macOS, a
+downloaded binary is quarantined until you allow it under System Settings →
+Privacy & Security, or run `xattr -d com.apple.quarantine zayla`.
 
 ## License
 
