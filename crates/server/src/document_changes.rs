@@ -13,7 +13,7 @@ use axum::routing::{patch, post};
 use serde_json::{Value, json};
 use zayla_core::document_edits::is_calendar_date;
 use zayla_core::files::document::OwnerFields;
-use zayla_core::import::DeleteError;
+use zayla_core::import::{DeleteError, Imported};
 use zayla_core::library::Document;
 use zayla_core::render::page_count;
 
@@ -97,7 +97,13 @@ async fn add(
             tokio::task::spawn_blocking(move || import_bytes(&state_for_import, &filename, &bytes))
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
-        match imported {
+        let filed = imported.and_then(|imported| {
+            let document = state.library().document(&imported.hash).cloned();
+            document
+                .map(|document| (document, imported.deduped))
+                .ok_or_else(|| "import succeeded but record vanished".to_owned())
+        });
+        match filed {
             Ok((document, deduped)) => {
                 let mut answer = api_document(&state, document, languages.clone()).await;
                 if let Value::Object(map) = &mut answer {
@@ -113,7 +119,7 @@ async fn add(
 
 /// Write a file received to a folder of its own under its own name (without any
 /// folder it claims), and add it from there.
-fn import_bytes(state: &AppState, name: &str, bytes: &[u8]) -> Result<(Document, bool), String> {
+fn import_bytes(state: &AppState, name: &str, bytes: &[u8]) -> Result<Imported, String> {
     let dir = tempfile::Builder::new()
         .prefix("zayla-import-")
         .tempdir()
@@ -125,13 +131,8 @@ fn import_bytes(state: &AppState, name: &str, bytes: &[u8]) -> Result<(Document,
         .unwrap_or_else(|| "upload".into());
     let path = dir.path().join(base);
     std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    let mut library = state.library();
-    let imported = library.import_file(&path).map_err(|e| e.to_string())?;
-    let document = library
-        .document(&imported.hash)
-        .cloned()
-        .ok_or_else(|| "import succeeded but record vanished".to_owned())?;
-    Ok((document, imported.deduped))
+    let imported = state.library().import_file(&path);
+    imported.map_err(|e| e.to_string())
 }
 
 /// What a PATCH body says the owner set: `Some(fields)`, `Some(None)` to drop
