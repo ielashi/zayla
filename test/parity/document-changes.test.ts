@@ -11,6 +11,7 @@ import {
 } from "./archive.ts";
 import { type Backend, type RunningZayla, reader, writer } from "./backend.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
+import { completion, reading } from "./provider.ts";
 
 let zayla: RunningZayla | null = null;
 let library = "";
@@ -614,4 +615,44 @@ test("a change to one Document leaves every other Document's file as it was", as
   zayla = null;
 
   expect(await Bun.file(otherFile).text()).toBe(before);
+});
+
+test("a Document Deleted while it was being read answers not found, and stays Deleted", async () => {
+  // A Provider that, asked to read the Document, first has it Deleted.
+  let deleteIt = async () => {};
+  const provider = Bun.serve({
+    port: 0,
+    async fetch() {
+      await deleteIt();
+      return completion(reading({ title: { EN: "Invoice" } }));
+    },
+  });
+  try {
+    library = await newLibrary();
+    cookie = (
+      await writeUser(library, {
+        username: "owner",
+        provider: {
+          baseUrl: `http://127.0.0.1:${provider.port}/v1`,
+          model: "fake-model",
+        },
+      })
+    ).cookie;
+    const hash = await writeDocument(library, {
+      filename: "shot.png",
+      content: PIXEL,
+    });
+    const owner = await open(writer);
+    deleteIt = async () => {
+      await owner.send("DELETE", `/api/documents/${hash}`);
+    };
+
+    const res = await owner.send("POST", `/api/documents/${hash}/enrich`);
+    expect(res.status).toBe(404);
+
+    expect(await (await open(reader)).documents()).toEqual([]);
+    expect(await Bun.file(join(library, "about", hash)).exists()).toBe(false);
+  } finally {
+    await provider.stop(true);
+  }
 });

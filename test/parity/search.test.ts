@@ -9,6 +9,7 @@ import {
   writeDocument,
   writeUser,
 } from "./library.ts";
+import { reading, startFakeProvider } from "./provider.ts";
 
 let zayla: RunningZayla | null = null;
 let library = "";
@@ -437,6 +438,42 @@ test("a Document filed while no server ran is found, and one removed is not", as
   zayla = await reader.start(library);
 
   expect(await found(browser(zayla, cookie), "invoice")).toEqual([added]);
+});
+
+test("reading a Document again replaces what it can be found by", async () => {
+  const provider = startFakeProvider({
+    reply: reading({
+      title: { EN: "Invoice" },
+      transcription: "Lindenhof AG",
+    }),
+  });
+  try {
+    library = await newLibrary();
+    const { cookie } = await writeUser(library, {
+      username: "owner",
+      provider: { baseUrl: provider.baseUrl, model: "fake-model" },
+    });
+    const hash = await writeDocument(library, {
+      filename: "invoice.png",
+      content: "an invoice",
+      title: "Invoice",
+      transcription: "Nordhaus AG",
+    });
+    zayla = await writer.start(library);
+    const read = await browser(zayla, cookie).send(
+      "POST",
+      `/api/documents/${hash}/enrich`,
+    );
+    expect(read.status).toBe(200);
+    await zayla.stop();
+    zayla = await reader.start(library);
+
+    const owner = browser(zayla, cookie);
+    expect(await found(owner, "lindenhof")).toEqual([hash]);
+    expect(await found(owner, "nordhaus")).toEqual([]);
+  } finally {
+    await provider.stop();
+  }
 });
 
 test("searching requires a session", async () => {

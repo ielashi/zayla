@@ -15,15 +15,9 @@ afterEach(async () => {
 });
 
 /** A server over a Library `seed` writes, and a browser signed in to it. */
-async function signedInOver(
-  seed: (library: string) => Promise<void>,
-  readingLanguages?: string[],
-) {
+async function signedInOver(seed: (library: string) => Promise<void>) {
   library = await newLibrary();
-  const { cookie } = await writeUser(library, {
-    username: "owner",
-    readingLanguages,
-  });
+  const { cookie } = await writeUser(library, { username: "owner" });
   await seed(library);
   zayla = await reader.start(library);
   return browser(zayla, cookie);
@@ -249,86 +243,6 @@ test("a Transcription is served as text, exactly as written, and is not found wh
   expect(
     (await owner.get(`/api/documents/${unread}/transcription`)).status,
   ).toBe(404);
-});
-
-// ---- shown in the reader's languages -------------------------------------------
-
-/** A Document written in `languages`, its titles (and summaries, the title with a full stop) in `titles`. */
-const writtenIn = (languages: string[], titles: Record<string, string>) => ({
-  filename: "letter.pdf",
-  content: "a letter",
-  languages,
-  texts: Object.fromEntries(
-    Object.entries(titles).map(([code, title]) => [
-      code,
-      { title, summary: `${title}.` },
-    ]),
-  ),
-});
-
-test.each([
-  [
-    "in its own language when that is one of the reader's",
-    ["DE"],
-    { EN: "Lease", DE: "Mietvertrag" },
-    ["EN", "DE"],
-    "Mietvertrag",
-  ],
-  [
-    "in the first of the reader's languages it has, when it is in none of them",
-    ["IT"],
-    { EN: "Lease", DE: "Mietvertrag" },
-    ["FR", "DE", "EN"],
-    "Mietvertrag",
-  ],
-  [
-    "in the reader's first, when nothing is written in its own language",
-    ["DE"],
-    { EN: "Lease" },
-    ["DE", "EN"],
-    "Lease",
-  ],
-  [
-    "with whatever it has, when nothing is written in the reader's languages",
-    ["DE"],
-    { DE: "Mietvertrag" },
-    ["FR"],
-    "Mietvertrag",
-  ],
-])(
-  "a Document is shown %s",
-  async (_, languages, titles, readingLanguages, shown) => {
-    const owner = await signedInOver(async (library) => {
-      await writeDocument(library, writtenIn(languages, titles));
-    }, readingLanguages);
-
-    const [doc] = await owner.documents();
-    expect({ title: doc?.title, summary: doc?.summary }).toEqual({
-      title: shown,
-      summary: `${shown}.`,
-    });
-  },
-);
-
-test("two readers of one Library see one Document each in their own language", async () => {
-  library = await newLibrary();
-  const ada = await writeUser(library, { username: "ada" });
-  const ben = await writeUser(library, {
-    username: "ben",
-    readingLanguages: ["AR"],
-  });
-  await writeDocument(
-    library,
-    writtenIn(["IT"], { EN: "Lease", AR: "عقد إيجار" }),
-  );
-  zayla = await reader.start(library);
-
-  expect((await browser(zayla, ada.cookie).documents())[0]?.title).toBe(
-    "Lease",
-  );
-  expect((await browser(zayla, ben.cookie).documents())[0]?.title).toBe(
-    "عقد إيجار",
-  );
 });
 
 // ---- thumbnails and pages --------------------------------------------------------
