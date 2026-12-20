@@ -6,7 +6,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub mod document;
 pub mod user;
@@ -94,6 +94,37 @@ pub fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<T, UnreadableFile> 
         }
         _ => Err(unreadable("not a map of fields".into())),
     }
+}
+
+/// Write `bytes` to `path` whole: to a file beside it, synced, then moved into
+/// place, so a reader never sees half a file and a crash leaves the old one.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let beside = path.with_file_name(format!(
+        "{name}.{}.{}.tmp",
+        std::process::id(),
+        uuid::Uuid::new_v4()
+    ));
+    let written = std::fs::File::create(&beside)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&beside, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&beside);
+    }
+    written
+}
+
+/// Write `value` to `path` as YAML, whole (see [`write_atomic`]).
+pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    let text = serde_norway::to_string(value).map_err(std::io::Error::other)?;
+    write_atomic(path, text.as_bytes())
 }
 
 /// A field that reads as its default when it is `null`, as well as when it is missing.

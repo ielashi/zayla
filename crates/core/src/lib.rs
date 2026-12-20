@@ -13,18 +13,23 @@
 //! - [`auth`]: users, their sessions, passwords and passkeys, and `ZAYLA_URL`.
 //! - [`setup`]: claiming a Library with no user, guarded by the Setup code.
 //! - [`render`]: the renderer interface for PDFs, and poppler behind it.
+//! - [`provider`]: each user's Provider, and the models an address offers.
+//! - [`enrichment`]: a Document read by a model at a Provider, and filed.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `naming` (Persons, Organizations and Merges), `enrichment`, `ingest`
+//! `naming` (Persons, Organizations and Merges), `ingest`
 //! (adding and deleting Documents) and `connections`.
 
 pub mod auth;
 pub mod documents;
+pub mod enrichment;
 pub mod files;
 pub mod library;
 pub mod lock;
+pub mod provider;
 pub mod reading_languages;
 pub mod render;
 pub mod setup;
+mod users;
 
 pub use library::{Library, OpenError};

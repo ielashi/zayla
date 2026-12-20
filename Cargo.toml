@@ -24,6 +24,8 @@ indexmap = { version = "2", features = ["serde"] }
 libc = "0.2"
 mime_guess = "2"
 percent-encoding = "2"
+# Blocking, so the core needs no async runtime; rustls, so no system TLS library.
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_cbor_2 = "0.13"

@@ -2,43 +2,7 @@
 //! settings and Connections. Fields are in the order the TypeScript backend
 //! writes them; a hand-written file holding only some of them is readable.
 
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-
 use serde::{Deserialize, Serialize};
-
-/// `users/<id>.yaml`.
-pub fn user_path(root: &Path, id: &str) -> PathBuf {
-    super::users_dir(root).join(format!("{id}.yaml"))
-}
-
-/// Write a user's file whole, or not at all: written beside it, flushed and
-/// moved into place, so a crash never leaves half a user behind.
-pub fn write(root: &Path, id: &str, file: &UserFile) -> io::Result<()> {
-    let text = serde_norway::to_string(file).map_err(io::Error::other)?;
-    let dir = super::users_dir(root);
-    std::fs::create_dir_all(&dir)?;
-    let beside = dir.join(format!(
-        "{id}.yaml.{}.{}.tmp",
-        std::process::id(),
-        uuid::Uuid::new_v4()
-    ));
-    let written = std::fs::File::create(&beside)
-        .and_then(|mut out| {
-            out.write_all(text.as_bytes())?;
-            out.sync_all()
-        })
-        .and_then(|()| std::fs::rename(&beside, user_path(root, id)));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&beside);
-    }
-    written?;
-    // Best effort: not every system lets a folder be synced.
-    if let Ok(dir) = std::fs::File::open(&dir) {
-        let _ = dir.sync_all();
-    }
-    Ok(())
-}
 
 /// A user as their file holds them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

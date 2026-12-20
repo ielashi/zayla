@@ -7,11 +7,12 @@
 //! - [`auth`]: `/api/auth`, passwords, passkeys and signing out.
 //! - [`setup`]: `/api/setup`, claiming a Library with no user.
 //! - [`documents`]: `/api/documents` and what hangs off a Document.
+//! - [`provider`]: each user's Provider and Reading languages, and having a Document read.
 //! - [`frontend`]: the embedded frontend, and the not-found answers.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `entities` (Persons, Organizations, Merges and Me), `provider`,
-//! `connections`, `oauth` and `mcp`.
+//! `entities` (Persons, Organizations, Merges and Me), `connections`,
+//! `oauth` and `mcp`.
 
 use std::future::Future;
 use std::io;
@@ -24,6 +25,7 @@ use axum::response::{IntoResponse, Response};
 pub mod auth;
 pub mod documents;
 pub mod frontend;
+pub mod provider;
 pub mod session;
 pub mod setup;
 mod state;
@@ -36,6 +38,7 @@ pub fn router(state: AppState) -> Router {
         .merge(auth::routes())
         .merge(setup::routes())
         .merge(documents::routes())
+        .merge(provider::routes())
         .merge(frontend::routes())
         .fallback(frontend::not_found)
         .with_state(state)

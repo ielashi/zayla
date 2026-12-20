@@ -10,7 +10,8 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
-use crate::files::user::{self, SessionFile, UserFile};
+use crate::files;
+use crate::files::user::{SessionFile, UserFile};
 use crate::library::{Library, User};
 
 pub mod passkeys;
@@ -60,28 +61,10 @@ impl Library {
             id: uuid::Uuid::new_v4().to_string(),
             file,
         };
-        self.update_user(user.clone())?;
+        let path = files::users_dir(self.root()).join(format!("{}.yaml", user.id));
+        files::write_yaml(&path, &user.file)?;
+        self.users.insert(user.id.clone(), user.clone());
         Ok(user)
-    }
-
-    /// Replace a user with `next`: their file first, then the Library's memory.
-    pub fn update_user(&mut self, next: User) -> io::Result<()> {
-        user::write(self.root(), &next.id, &next.file)?;
-        self.users.insert(next.id.clone(), next);
-        Ok(())
-    }
-
-    /// Change the user with this id by `change`, written through to their file.
-    pub(crate) fn change_user(
-        &mut self,
-        id: &str,
-        change: impl FnOnce(&mut UserFile),
-    ) -> io::Result<()> {
-        let Some(mut next) = self.users.get(id).cloned() else {
-            return Err(io::Error::other(format!("no user with id: {id}")));
-        };
-        change(&mut next.file);
-        self.update_user(next)
     }
 
     /// The user a session token signs in, if it is one of theirs and hasn't lapsed.

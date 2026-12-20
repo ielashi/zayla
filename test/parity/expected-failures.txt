@@ -10,6 +10,32 @@ test/parity/cli-auth.test.ts > auth-password refuses a short password, or a conf
 test/parity/cli-auth.test.ts > auth-password with nobody to give a password to fails
 test/parity/cli-auth.test.ts > auth-reset removes every user, leaving the Documents, and the next start prints a Setup code
 test/parity/cli-auth.test.ts > auth-reset without a yes removes nobody
+test/parity/cli.test.ts > a Merge made by the CLI is seen by the server
+test/parity/cli.test.ts > a command refuses while another command changes the Library, naming it
+test/parity/cli.test.ts > a command that changes the Library lets go of it when it fails
+test/parity/cli.test.ts > a lock left by a process that no longer runs is taken over, and let go of after
+test/parity/cli.test.ts > delete removes a Document by its whole hash, and refuses one not in the Library
+test/parity/cli.test.ts > enrich reads every Document waiting, with the only user's Provider, and says what it read
+test/parity/cli.test.ts > enrich reports a Document the Provider failed on, and goes on
+test/parity/cli.test.ts > enrich takes a Provider for one run, without saving it
+test/parity/cli.test.ts > enrich without a Provider says how to name one, and one it can't find is refused
+test/parity/cli.test.ts > entities lists Organizations and People with ids, counts, roles and affiliations, and the look-alikes
+test/parity/cli.test.ts > entities says when there is nobody yet
+test/parity/cli.test.ts > help prints the usage, and an unknown command is refused with it
+test/parity/cli.test.ts > import files a Document under its hash, and a second import of it is a dedupe
+test/parity/cli.test.ts > import refuses what it can't file, saying why, and changes nothing
+test/parity/cli.test.ts > list and show use the only user's Reading languages
+test/parity/cli.test.ts > list prints each Document with its status, when it was added, and its title or filename
+test/parity/cli.test.ts > merge puts two names behind one, named by id or spelling, and records it in naming.yaml
+test/parity/cli.test.ts > merge refuses what it can't do, saying why, and changes nothing
+test/parity/cli.test.ts > merge takes a chosen name with --name
+test/parity/cli.test.ts > show prints a read Document's whole record, by a prefix of its hash
+test/parity/cli.test.ts > show refuses a hash nothing matches, and one more than one Document begins with
+test/parity/cli.test.ts > show tells how to read a Document not yet read
+test/parity/cli.test.ts > unmerge refuses a name no Merge took in
+test/parity/cli.test.ts > unmerge takes a Merge back, restoring both names
+test/parity/cli.test.ts > while the server runs, the commands that change the Library refuse, naming it, and change nothing
+test/parity/cli.test.ts > while the server runs, the commands that only read work as usual
 test/parity/connect-agent.test.ts > /mcp without a token, or with one it never issued, is told where to get one
 test/parity/connect-agent.test.ts > a Connection's last use is recorded when it refreshes, and not on each call
 test/parity/connect-agent.test.ts > a client registers itself and is given a client id
@@ -36,20 +62,86 @@ test/parity/connect-agent.test.ts > the metadata names ZAYLA_URL as the issuer a
 test/parity/connect-agent.test.ts > the web API lists the signed-in user's Connections and the address to give an agent
 test/parity/connect-agent.test.ts > without ZAYLA_URL, /mcp and the OAuth endpoints say connected apps are unavailable
 test/parity/connect-agent.test.ts > without ZAYLA_URL, the web API has no address for agents and no Connections
-test/parity/enrichment.test.ts > a Document filed with no Provider waits to be read, rather than failing
-test/parity/enrichment.test.ts > a Document is read by the Provider its user chose, and records which model read it, where and when
-test/parity/enrichment.test.ts > a Document is read by the Provider of the user who asked, with that user's key
-test/parity/enrichment.test.ts > a Document says which model made the reading it has, and a new reading replaces it
+test/parity/document-changes.test.ts > a Deleted Document leaves the Library: nothing lists, opens, draws or finds it
+test/parity/document-changes.test.ts > a Document Deleted while it was being read answers not found, and stays Deleted
+test/parity/document-changes.test.ts > a Document not yet read can be given an Owner's date
+test/parity/document-changes.test.ts > a Document with a Transcription left over from before it was Deleted is filed without it
+test/parity/document-changes.test.ts > a file added again after its Delete is a new Document, not a copy of the old one
+test/parity/document-changes.test.ts > a file's type is read from what it holds, not its name
+test/parity/document-changes.test.ts > adding a Document again restores an Original lost out of band
+test/parity/document-changes.test.ts > adding a page, XML or SVG is refused for that file alone
+test/parity/document-changes.test.ts > adding requires a session
+test/parity/document-changes.test.ts > an Original with no document.yaml is not in the Library, and adding it again completes it
+test/parity/document-changes.test.ts > an Owner's date can be changed
+test/parity/document-changes.test.ts > an Owner's date is refused for a body that isn't an object, changing nothing
+test/parity/document-changes.test.ts > an Owner's date is refused for a day that doesn't exist, changing nothing
+test/parity/document-changes.test.ts > an Owner's date is refused for a month alone, changing nothing
+test/parity/document-changes.test.ts > an Owner's date is refused for an owner with no date, changing nothing
+test/parity/document-changes.test.ts > an Owner's date is refused for no owner field, changing nothing
+test/parity/document-changes.test.ts > an Owner's date is refused for words, changing nothing
+test/parity/document-changes.test.ts > an Owner's date replaces the date the Enrichment read, and is kept in the Document's file
+test/parity/document-changes.test.ts > an added file is filed under the hash of its content, its Original kept byte for byte
+test/parity/document-changes.test.ts > an owner can say a Document has no date, though its Enrichment read one
+test/parity/document-changes.test.ts > an upload with no files is refused
+test/parity/document-changes.test.ts > clearing the Owner's date goes back to the date the Enrichment read
+test/parity/document-changes.test.ts > deleting requires a session
+test/parity/document-changes.test.ts > setting an Owner's date requires a session
+test/parity/document-changes.test.ts > several files are added in one go, each answered in order
+test/parity/document-changes.test.ts > the same content added twice is one Document, under the name it was first added as
+test/parity/documents.test.ts > a PDF's thumbnail is a JPEG, and an image's is the image itself
+test/parity/documents.test.ts > a Transcription is served as text, exactly as written, and is not found when there is none
+test/parity/documents.test.ts > a page and a thumbnail are drawn once: asked for again, they are served without the Original
+test/parity/documents.test.ts > an SVG already in the Library runs nothing at pages/1
+test/parity/documents.test.ts > an SVG already in the Library runs nothing at thumb
+test/parity/documents.test.ts > an image's one page is its Original
+test/parity/documents.test.ts > each page of a PDF is served as a JPEG, and nothing past them
+test/parity/documents.test.ts > what has been drawn is disposable: with derived/ deleted, pages are drawn again
+test/parity/documents.test.ts > without a session, nothing about a Document is given
 test/parity/enrichment.test.ts > a PDF goes to the Provider as a file, not as images
 test/parity/enrichment.test.ts > a Provider's error is reported with its status and what it said, and the Document stays unread
-test/parity/enrichment.test.ts > a model no Zero retention host will read says so, and isn't sent anywhere else
-test/parity/enrichment.test.ts > a re-reading that gives no text fails and leaves the Document's reading whole
 test/parity/enrichment.test.ts > a reading cut off by the model's output ceiling is recorded as truncated
-test/parity/enrichment.test.ts > an OpenRouter Provider asks for Zero retention unless its user turned it off
 test/parity/enrichment.test.ts > an image goes to the Provider as an image, with the instructions as the system message and no key when there is none
 test/parity/enrichment.test.ts > the CLI can read with an endpoint and model named for one run, saving neither
 test/parity/enrichment.test.ts > the CLI says which model it reads with, what each Document was read as, and what it cost
 test/parity/enrichment.test.ts > the CLI with no Provider says how to name one, and reads nothing
+test/parity/entities.test.ts > Me follows a Merge to the surviving name, and taking it back leaves the mark where it was made
+test/parity/entities.test.ts > Me marked in a user's file is read back
+test/parity/entities.test.ts > a Document a name both sent and received is under the more prominent part
+test/parity/entities.test.ts > a Merge is refused for an id that is nobody's, one name twice, or a body that names no pair
+test/parity/entities.test.ts > a Merge outlives the Documents it was made over, and catches a spelling read later
+test/parity/entities.test.ts > a Merge puts two names behind the more frequent one, and is recorded in naming.yaml
+test/parity/entities.test.ts > a Merge settles the question it answers: the pair is no longer put to the owner
+test/parity/entities.test.ts > a Merge shows the name the owner chose, and records the choice
+test/parity/entities.test.ts > a Person and an Organization are never merged, and the refusal says why
+test/parity/entities.test.ts > a Person and an Organization of the same name are two names
+test/parity/entities.test.ts > a Person is listed under each Organization they appeared for, and on their own only with none
+test/parity/entities.test.ts > a Person marked as Me heads the People, and the mark is kept in the user's file
+test/parity/entities.test.ts > a Person merged from two spellings appeared for the Organizations of both
+test/parity/entities.test.ts > a blank chosen name is no choice
+test/parity/entities.test.ts > a chosen name that is already another name's is refused
+test/parity/entities.test.ts > a field naming two signatories gives two People, and a placeholder gives none
+test/parity/entities.test.ts > a name whose last Document is Deleted is no longer listed, but its spellings are kept
+test/parity/entities.test.ts > a naming.yaml with every spelling already in it is left as it was
+test/parity/entities.test.ts > a spelling first seen when the Library opens is written to naming.yaml, keeping its id from then on
+test/parity/entities.test.ts > an Organization is refused as Me, and an id that is nobody's is not found
+test/parity/entities.test.ts > an entity's address serves the application shell, and an address that is no entity's is not found
+test/parity/entities.test.ts > an entity's page carries its kind, count, spellings and what a Person appeared for
+test/parity/entities.test.ts > an entity's page groups its Documents by the part it played, each Document once
+test/parity/entities.test.ts > browsing requires a session
+test/parity/entities.test.ts > each Document is counted once however many parts a name played in it
+test/parity/entities.test.ts > each user of one Library has their own Me
+test/parity/entities.test.ts > marking Me requires a session
+test/parity/entities.test.ts > marking a different Person replaces the mark
+test/parity/entities.test.ts > merging requires a session
+test/parity/entities.test.ts > names are read from naming.yaml with the ids and display names it gives
+test/parity/entities.test.ts > names that look like one name are put to the owner as a question, on the lists and on each page
+test/parity/entities.test.ts > shortcuts lead to the five names with the most Documents, from the first Document on
+test/parity/entities.test.ts > spellings differing only in case, punctuation or accents are one name
+test/parity/entities.test.ts > taking a Merge back restores both names as they stood, the chosen name going with it
+test/parity/entities.test.ts > taking back a name no Merge took in is refused, and says why
+test/parity/entities.test.ts > taking one Merge back leaves the others standing
+test/parity/entities.test.ts > the lists put the names with the most Documents first, then by name ignoring case and accents
+test/parity/entities.test.ts > without a session, every entity's address is the same shell, so none can be probed
 test/parity/fake-provider.test.ts > a Document enriched by the Provider a user file points at is served with what it read
 test/parity/oauth.test.ts > /mcp takes only POST from a connected agent
 test/parity/oauth.test.ts > a Connection for an app's own scheme is recorded as sent back to that scheme and host
@@ -71,35 +163,26 @@ test/parity/open-documents.test.ts > get_document gives a Document's Enrichment,
 test/parity/open-documents.test.ts > get_original gives an image as an image and a PDF as a file, each with its media type
 test/parity/open-documents.test.ts > get_transcription gives the text, and says when it is incomplete
 test/parity/open-documents.test.ts > list_documents lists Documents newest first, and within a date range when given one
-test/parity/provider-settings.test.ts > OpenRouter is chosen by name, at its own address, with Zero retention unless turned off
-test/parity/provider-settings.test.ts > OpenRouter's models are only those that read images and PDFs themselves and answer in text
-test/parity/provider-settings.test.ts > OpenRouter's models are those with a Zero retention host, unless it is turned off
-test/parity/provider-settings.test.ts > OpenRouter's models aren't listed at all when its Zero retention list can't be read
-test/parity/provider-settings.test.ts > a Custom Provider has no Zero retention, and can't be pointed at OpenRouter
-test/parity/provider-settings.test.ts > a Library starts with no Provider, and one chosen is read back without its key
-test/parity/provider-settings.test.ts > a Provider needs an address and a model
-test/parity/provider-settings.test.ts > a Provider written in the user file is the one read back
-test/parity/provider-settings.test.ts > a key can be removed without choosing a different Provider
-test/parity/provider-settings.test.ts > a model OpenRouter hosts with Zero retention but does not otherwise list is not offered
-test/parity/provider-settings.test.ts > an address that cannot list its models says so, rather than offering none
-test/parity/provider-settings.test.ts > choosing again keeps the key for the same address, and drops it for another
-test/parity/provider-settings.test.ts > clearing the Provider leaves the Library with none
-test/parity/provider-settings.test.ts > each user chooses their own Provider, and never sees another's
-test/parity/provider-settings.test.ts > listing models at the Provider's own address uses the key it already holds
-test/parity/provider-settings.test.ts > listing models never uses another user's key, even at the same address
-test/parity/provider-settings.test.ts > models aren't listed for a Custom Provider at OpenRouter's address
-test/parity/provider-settings.test.ts > switching between OpenRouter and Custom never carries a key across
-test/parity/provider-settings.test.ts > the Provider requires authentication, to read it as much as to choose it
-test/parity/provider-settings.test.ts > the models an address offers are listed for choosing, in order
-test/parity/reading-languages.test.ts > Reading languages are 1 to 4 ISO 639-1 codes, none twice, and anything else is refused
-test/parity/reading-languages.test.ts > Reading languages require authentication, to read them as much as to choose them
-test/parity/reading-languages.test.ts > Reading languages written in the user file are the ones read back
-test/parity/reading-languages.test.ts > a Document is read in the Reading languages of the user who asked, named in the prompt
-test/parity/reading-languages.test.ts > a user reads in English until they choose, and their choice is read back in order
-test/parity/reading-languages.test.ts > each user's Reading languages are their own
 test/parity/reading-languages.test.ts > removing a Reading language discards nothing: search still finds what was written in it
-test/parity/setup.test.ts > OpenRouter chosen in Setup has Zero retention, and its models are listed with it
+test/parity/search.test.ts > Best match ranks by the date the owner set, not the one the Enrichment read
+test/parity/search.test.ts > Best match ranks by where the terms were found, then newest first
+test/parity/search.test.ts > a Document filed while no server ran is found, and one removed is not
+test/parity/search.test.ts > a Document found only through its Transcription shows the passage that matched
+test/parity/search.test.ts > a Document not yet read is found by its filename
+test/parity/search.test.ts > a Document ranks by its weakest term, so one term found only in the body pulls it down
+test/parity/search.test.ts > a Document whose file changed while no server ran is found by what its file says
+test/parity/search.test.ts > a query's terms may each match somewhere different, but all must match
+test/parity/search.test.ts > a snippet keeps its match even inside a word longer than the snippet
+test/parity/search.test.ts > a term shorter than three letters still matches
+test/parity/search.test.ts > a title in a language the reader doesn't read still finds the Document
+test/parity/search.test.ts > a word only the Transcription holds finds the Document
+test/parity/search.test.ts > an empty query finds nothing, and so does a missing one
+test/parity/search.test.ts > everything a Document was read as finds it: summary, keywords, parties and people
+test/parity/search.test.ts > reading a Document again replaces what it can be found by
+test/parity/search.test.ts > searching requires a session
+test/parity/search.test.ts > terms match by substring, ignoring case and accents on both sides
+test/parity/search.test.ts > the Documents carry what each of the six sort orders sorts by
+test/parity/search.test.ts > the search index is Derived: deleted, it is rebuilt and finds and ranks the same
 test/parity/setup.test.ts > a Provider chosen in Setup reads the owner's Documents, its models listed first
-test/parity/setup.test.ts > finishing Setup signs the owner in, with their password and Reading languages
 test/parity/setup.test.ts > the Provider can be skipped, and then Documents are filed and wait to be read
 test/parity/sign-in.test.ts > a written Transcription and naming are what the server serves
