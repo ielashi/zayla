@@ -83,7 +83,10 @@ async fn add(
         }
     }
     if uploads.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "no files in upload (field 'files')");
+        return error(
+            StatusCode::BAD_REQUEST,
+            "no files in upload (field 'files')",
+        );
     }
     let languages = user.reading_languages();
     let mut answers = Vec::new();

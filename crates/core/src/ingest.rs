@@ -97,9 +97,7 @@ pub fn sha256_file(path: &Path) -> io::Result<String> {
 /// by its extension as Bun names it, else `application/octet-stream`.
 pub fn sniff_mime(path: &Path) -> io::Result<String> {
     let mut head = Vec::with_capacity(12);
-    std::fs::File::open(path)?
-        .take(12)
-        .read_to_end(&mut head)?;
+    std::fs::File::open(path)?.take(12).read_to_end(&mut head)?;
     let magic = match head.as_slice() {
         [0x25, 0x50, 0x44, 0x46, ..] => Some("application/pdf"),
         [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
@@ -117,8 +115,12 @@ pub fn sniff_mime(path: &Path) -> io::Result<String> {
             let mime = guess.essence_str().to_owned();
             // Bun's names for these carry a charset.
             match mime.as_str() {
-                "text/plain" | "text/html" | "text/css" | "application/json"
-                | "text/javascript" | "application/javascript" => {
+                "text/plain"
+                | "text/html"
+                | "text/css"
+                | "application/json"
+                | "text/javascript"
+                | "application/javascript" => {
                     format!("{mime};charset=utf-8")
                 }
                 _ => mime,
@@ -262,14 +264,24 @@ mod tests {
         assert!(!first.deduped);
         let doc = library.document(&first.hash).unwrap();
         assert_eq!(
-            (doc.file.filename.as_str(), doc.file.ext.as_str(), doc.file.mime.as_str()),
+            (
+                doc.file.filename.as_str(),
+                doc.file.ext.as_str(),
+                doc.file.mime.as_str()
+            ),
             ("scan.TXT", "txt", "application/pdf")
         );
 
         let copy = dir.path().join("copy.pdf");
         std::fs::copy(&src, &copy).unwrap();
         let again = library.import_file(&copy).unwrap();
-        assert_eq!(again, Imported { hash: first.hash.clone(), deduped: true });
+        assert_eq!(
+            again,
+            Imported {
+                hash: first.hash.clone(),
+                deduped: true
+            }
+        );
         assert_eq!(library.list_documents().len(), 1);
 
         let deleted = library.delete_document(&first.hash).unwrap();
@@ -297,7 +309,10 @@ mod tests {
         std::fs::write(&notes, "just words").unwrap();
         assert_eq!(sniff_mime(&notes).unwrap(), "application/octet-stream");
         assert_eq!(
-            library.import_file(&dir.path().join("missing")).unwrap_err().to_string(),
+            library
+                .import_file(&dir.path().join("missing"))
+                .unwrap_err()
+                .to_string(),
             format!("file not found: {}", dir.path().join("missing").display())
         );
     }

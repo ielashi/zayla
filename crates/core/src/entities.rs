@@ -335,7 +335,8 @@ pub fn suggest_duplicates(listed: &[EntityListing]) -> Vec<DuplicateSuggestion> 
     let mut out = Vec::new();
     for (index, one) in listed.iter().enumerate() {
         for other in &listed[index + 1..] {
-            if one.kind == other.kind && looks_like_same_name(&one.display_name, &other.display_name)
+            if one.kind == other.kind
+                && looks_like_same_name(&one.display_name, &other.display_name)
             {
                 out.push(DuplicateSuggestion {
                     kind: one.kind,

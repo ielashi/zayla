@@ -17,14 +17,17 @@
 //! - [`appearances`]: the names a reading names, and when two spellings are one.
 //! - [`naming`]: Persons, Organizations, Merges and Me (`naming.yaml`).
 //! - [`entities`]: browsing them: the listing, one entity's page, look-alikes.
+//! - [`provider`]: each user's Provider, and the models an address offers.
+//! - [`enrichment`]: a Document read by a model at a Provider, and filed.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `enrichment`, `setup` and `connections`.
+//! `setup` and `connections`.
 
 pub mod appearances;
 pub mod auth;
 pub mod document_edits;
 pub mod documents;
+pub mod enrichment;
 pub mod entities;
 pub mod files;
 mod index_hooks;
@@ -32,7 +35,9 @@ pub mod ingest;
 pub mod library;
 pub mod lock;
 pub mod naming;
+pub mod provider;
 pub mod reading_languages;
 pub mod render;
+mod users;
 
 pub use library::{Library, OpenError};

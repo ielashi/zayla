@@ -5,10 +5,11 @@
 //!
 //! - [`session`]: the gate, which reads the session cookie for the signed-in user.
 //! - [`documents`]: `/api/documents` and what hangs off a Document.
+//! - [`provider`]: each user's Provider and Reading languages, and having a Document read.
 //! - [`frontend`]: the embedded frontend, and the not-found answers.
 //!
 //! Areas still to come each get their own module beside these: `search`,
-//! `entities` (Persons, Organizations, Merges and Me), `provider`, `auth`
+//! `entities` (Persons, Organizations, Merges and Me), `auth`
 //! (passwords and passkeys), `setup`, `connections`, `oauth` and `mcp`.
 
 use std::future::Future;
@@ -24,6 +25,7 @@ pub mod document_changes;
 pub mod documents;
 pub mod entities;
 pub mod frontend;
+pub mod provider;
 pub mod session;
 mod state;
 
@@ -35,6 +37,7 @@ pub fn router(state: AppState) -> Router {
         .merge(documents::routes())
         .merge(document_changes::routes())
         .merge(entities::routes())
+        .merge(provider::routes())
         .merge(frontend::routes())
         .fallback(frontend::not_found)
         .with_state(state)

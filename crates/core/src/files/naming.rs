@@ -77,5 +77,9 @@ fn scalar_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::
 
 fn scalar_texts<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
     let values = Option::<Vec<serde_norway::Value>>::deserialize(deserializer)?;
-    Ok(values.unwrap_or_default().into_iter().map(text_of).collect())
+    Ok(values
+        .unwrap_or_default()
+        .into_iter()
+        .map(text_of)
+        .collect())
 }

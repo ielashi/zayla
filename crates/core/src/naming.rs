@@ -308,7 +308,10 @@ impl Naming {
         let mut absorbed = std::collections::HashSet::new();
         for m in &self.merges {
             absorbed.insert(m.absorbed);
-            absorbed_into.entry(m.survivor).or_default().push(m.absorbed);
+            absorbed_into
+                .entry(m.survivor)
+                .or_default()
+                .push(m.absorbed);
         }
         let mut out = IndexMap::new();
         let mut stack: Vec<(u64, u64)> = self
@@ -364,11 +367,10 @@ impl Naming {
             surviving.display_name = replaced.clone();
         } else {
             // A later Merge renamed it again: that one puts back the name this one replaced.
-            let holder = self
-                .merges
-                .iter_mut()
-                .rev()
-                .find(|m| m.survivor == merge.survivor && m.replaced_name.as_ref() == Some(chosen));
+            let holder =
+                self.merges.iter_mut().rev().find(|m| {
+                    m.survivor == merge.survivor && m.replaced_name.as_ref() == Some(chosen)
+                });
             undone = holder.is_some();
             if let Some(holder) = holder {
                 holder.replaced_name = Some(replaced.clone());
@@ -693,24 +695,13 @@ impl Library {
                 marked.kind.with_article()
             )));
         }
-        let Some(user) = self.users.get(user_id) else {
-            return Err(NamingError::Failed(io::Error::other(format!(
-                "no user with id: {user_id}"
-            ))));
-        };
-        let mut file = user.file.clone();
-        file.me = Some(crate::files::user::Me {
-            person: marked.id,
-            marked_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-        });
-        if file.reading_languages.is_empty() {
-            file.reading_languages = vec!["EN".into()];
-        }
-        let path = files::users_dir(self.root()).join(format!("{user_id}.yaml"));
-        files::write_yaml(&path, &file)?;
-        if let Some(user) = self.users.get_mut(user_id) {
-            user.file = file;
-        }
+        let marked_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        self.change_user(user_id, |file| {
+            file.me = Some(crate::files::user::Me {
+                person: marked.id,
+                marked_at,
+            });
+        })?;
         Ok(self.marked_as_me(user_id).unwrap_or(marked.id))
     }
 

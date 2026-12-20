@@ -3,7 +3,6 @@
 //! serde type, whose field order is the order the TypeScript backend writes.
 
 use std::fmt;
-use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
@@ -98,6 +97,37 @@ pub fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<T, UnreadableFile> 
     }
 }
 
+/// Write `bytes` to `path` whole: to a file beside it, synced, then moved into
+/// place, so a reader never sees half a file and a crash leaves the old one.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let beside = path.with_file_name(format!(
+        "{name}.{}.{}.tmp",
+        std::process::id(),
+        uuid::Uuid::new_v4()
+    ));
+    let written = std::fs::File::create(&beside)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&beside, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&beside);
+    }
+    written
+}
+
+/// Write `value` to `path` as YAML, whole (see [`write_atomic`]).
+pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    let text = serde_norway::to_string(value).map_err(std::io::Error::other)?;
+    write_atomic(path, text.as_bytes())
+}
+
 /// A field that reads as its default when it is `null`, as well as when it is missing.
 pub(crate) fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
@@ -105,38 +135,4 @@ where
     T: Default + Deserialize<'de>,
 {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
-}
-
-/// Write `bytes` to `path` whole or not at all: to a temporary file beside it,
-/// synced, then renamed into place, as the TypeScript backend does.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(dir)?;
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let temp = dir.join(format!(
-        "{name}.{}.{}.tmp",
-        std::process::id(),
-        uuid::Uuid::new_v4()
-    ));
-    let written = (|| {
-        let mut file = std::fs::File::create(&temp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        std::fs::rename(&temp, path)
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    written?;
-    // Best effort: the rename lasting through a crash.
-    if let Ok(dir) = std::fs::File::open(dir) {
-        let _ = dir.sync_all();
-    }
-    Ok(())
-}
-
-/// Write `value` to `path` as YAML, whole or not at all.
-pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
-    let text = serde_norway::to_string(value).map_err(io::Error::other)?;
-    write_atomic(path, text.as_bytes())
 }
