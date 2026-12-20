@@ -2,46 +2,4 @@
 # remove a test's line once it passes. Regenerate with
 #   bun run parity:rust --update
 # See test/parity/README.md.
-test/parity/cli-auth.test.ts > auth-list lists each user with their passkeys and whether they have a password, while the server runs
-test/parity/cli-auth.test.ts > auth-list says when the Library has nobody
-test/parity/cli-auth.test.ts > auth-password gives the one user a new password, leaving passkeys, sessions and Me as they were
-test/parity/cli-auth.test.ts > auth-password names the user when the Library has more than one
-test/parity/cli-auth.test.ts > auth-password refuses a short password, or a confirmation that doesn't match, and changes nothing
-test/parity/cli-auth.test.ts > auth-password with nobody to give a password to fails
-test/parity/cli-auth.test.ts > auth-reset removes every user, leaving the Documents, and the next start prints a Setup code
-test/parity/cli-auth.test.ts > auth-reset without a yes removes nobody
-test/parity/cli.test.ts > a Merge made by the CLI is seen by the server
-test/parity/cli.test.ts > a command refuses while another command changes the Library, naming it
-test/parity/cli.test.ts > a command that changes the Library lets go of it when it fails
-test/parity/cli.test.ts > a lock left by a process that no longer runs is taken over, and let go of after
-test/parity/cli.test.ts > delete removes a Document by its whole hash, and refuses one not in the Library
-test/parity/cli.test.ts > enrich reads every Document waiting, with the only user's Provider, and says what it read
-test/parity/cli.test.ts > enrich reports a Document the Provider failed on, and goes on
-test/parity/cli.test.ts > enrich takes a Provider for one run, without saving it
-test/parity/cli.test.ts > enrich without a Provider says how to name one, and one it can't find is refused
-test/parity/cli.test.ts > entities lists Organizations and People with ids, counts, roles and affiliations, and the look-alikes
-test/parity/cli.test.ts > entities says when there is nobody yet
-test/parity/cli.test.ts > help prints the usage, and an unknown command is refused with it
-test/parity/cli.test.ts > import files a Document under its hash, and a second import of it is a dedupe
-test/parity/cli.test.ts > import refuses what it can't file, saying why, and changes nothing
-test/parity/cli.test.ts > list and show use the only user's Reading languages
-test/parity/cli.test.ts > list prints each Document with its status, when it was added, and its title or filename
-test/parity/cli.test.ts > merge puts two names behind one, named by id or spelling, and records it in naming.yaml
-test/parity/cli.test.ts > merge refuses what it can't do, saying why, and changes nothing
-test/parity/cli.test.ts > merge takes a chosen name with --name
-test/parity/cli.test.ts > show prints a read Document's whole record, by a prefix of its hash
-test/parity/cli.test.ts > show refuses a hash nothing matches, and one more than one Document begins with
-test/parity/cli.test.ts > show tells how to read a Document not yet read
-test/parity/cli.test.ts > unmerge refuses a name no Merge took in
-test/parity/cli.test.ts > unmerge takes a Merge back, restoring both names
-test/parity/cli.test.ts > while the server runs, the commands that change the Library refuse, naming it, and change nothing
-test/parity/cli.test.ts > while the server runs, the commands that only read work as usual
 test/parity/connect-agent.test.ts > auth-reset leaves no Connection behind
-test/parity/enrichment.test.ts > a PDF goes to the Provider as a file, not as images
-test/parity/enrichment.test.ts > a Provider's error is reported with its status and what it said, and the Document stays unread
-test/parity/enrichment.test.ts > a reading cut off by the model's output ceiling is recorded as truncated
-test/parity/enrichment.test.ts > an image goes to the Provider as an image, with the instructions as the system message and no key when there is none
-test/parity/enrichment.test.ts > the CLI can read with an endpoint and model named for one run, saving neither
-test/parity/enrichment.test.ts > the CLI says which model it reads with, what each Document was read as, and what it cost
-test/parity/enrichment.test.ts > the CLI with no Provider says how to name one, and reads nothing
-test/parity/fake-provider.test.ts > a Document enriched by the Provider a user file points at is served with what it read

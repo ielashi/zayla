@@ -116,6 +116,18 @@ impl Library {
         Ok(token)
     }
 
+    /// Remove every user, with their passkeys, sessions, Providers,
+    /// Connections and Me: each lives in its user's file, so they go with it,
+    /// and the next owner of the Library makes their own. Documents are untouched.
+    pub fn remove_all_users(&mut self) -> io::Result<()> {
+        match std::fs::remove_dir_all(files::users_dir(self.root())) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        self.users.clear();
+        Ok(())
+    }
+
     /// End the session with this token, if anyone has it.
     pub fn end_session(&mut self, token: &str) -> io::Result<()> {
         let owner = self
@@ -170,5 +182,18 @@ mod tests {
         let (_dir, mut library) = library();
         library.create_user(owner()).unwrap();
         assert!(library.create_user(owner()).is_err());
+    }
+
+    #[test]
+    fn removing_every_user_leaves_nobody_on_disk_or_in_memory() {
+        let (dir, mut library) = library();
+        library.create_user(owner()).unwrap();
+
+        library.remove_all_users().unwrap();
+
+        assert!(!library.has_users());
+        assert!(!Library::open(dir.path(), None).unwrap().has_users());
+        // A Library that never had anyone is reset just as well.
+        library.remove_all_users().unwrap();
     }
 }

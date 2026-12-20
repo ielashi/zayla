@@ -11,6 +11,12 @@ fn library_root() -> PathBuf {
     std::env::var_os("LIBRARY_DIR").map_or_else(|| PathBuf::from("./library"), PathBuf::from)
 }
 
+/// Open the Library to read it. Reading needs no lock, so this works while
+/// the server runs.
+pub fn to_read() -> Result<Library, Failure> {
+    Library::open(library_root(), None).map_err(|e| Failure(e.to_string()))
+}
+
 /// Open the Library to change it, as its one writer `by` (the command's
 /// name, or the server): refused while the server, or another command that
 /// changes it, is running.

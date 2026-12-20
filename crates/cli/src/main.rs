@@ -1,37 +1,98 @@
 //! The `zayla` command. One module per command (or group of commands), each
 //! with a `run` that [`main`] dispatches to; [`open`] opens the Library to
 //! read it or, as its one writer, to change it.
+//!
+//! Arguments are read by hand, as the TypeScript CLI reads them, so that its
+//! usage, messages and exit codes stay word for word what they were.
 
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
-
+mod archive;
+mod auth;
+mod enrich;
+mod entities;
 mod open;
 mod serve;
-
-#[derive(Parser)]
-#[command(name = "zayla", about = "A personal archive for your documents")]
-struct Cli {
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Subcommand)]
-enum Command {
-    /// Serve the Library at http://localhost:<port> (PORT, or 3000).
-    Serve {
-        /// The port to listen on; 0 for any free one.
-        port: Option<String>,
-    },
-}
+mod text;
 
 /// A command that couldn't do what it was asked, in words for its user.
 pub struct Failure(pub String);
 
+/// The same failure, with the usage after it: for a command missing an argument.
+pub fn usage_failure(message: &str) -> Failure {
+    Failure(format!("{message}\n\n{USAGE}"))
+}
+
+pub const USAGE: &str = "zayla
+
+Usage:
+  zayla import <file>    Ingest a document into the library
+  zayla enrich [<hash>] [--base-url U] [--model M] [--api-key K]
+                             Send documents to a vision model & index metadata
+                             (all pending if no hash)
+  zayla show <hash>      Print a document's full record (hash or 12-char prefix)
+  zayla list             List catalogued documents
+  zayla entities         List the persons & organizations the documents
+                             involve, and the names that look like duplicates
+  zayla merge <a> <b> [--name N]
+                             Say that two names are the same person, or the same
+                             organization. The name with the most documents behind
+                             it survives unless --name says otherwise
+  zayla unmerge <a>      Take a merge back, restoring both names
+  zayla delete <hash>    Remove a document (catalog row + original + derived)
+  zayla serve [<port>]   Serve the gallery UI + library data (default port 3000)
+  zayla auth-list        Show registered users, passkey counts and who has a password
+  zayla auth-password [<username>]
+                             Set a user's password (recover a forgotten one).
+                             Passkeys, sessions and Me are left as they are
+  zayla auth-reset       Remove all users, passkeys & sessions (recover a lost passkey)
+
+A person or organization is named by an id as `entities` prints it (#4, or just 4)
+or by any spelling the library has seen it under.
+
+The library lives at ./library (override with LIBRARY_DIR). Passkeys are offered
+once ZAYLA_URL names the address Zayla is opened at, e.g. https://zayla.example.com.
+
+One process changes the library at a time. While the server runs, the commands
+that change it (import, enrich, merge, unmerge, delete, auth-password and
+auth-reset) refuse; the ones that only read (show, list, entities, auth-list)
+work as usual.
+
+Enrichment sends each document to a Provider: a server speaking the
+OpenAI-compatible chat completions API, in the cloud or on this machine. Each
+user chooses their own in the web UI, under Settings; `enrich` uses the only
+user's, and writes titles and summaries in that user's Reading languages. For
+one run, without saving:
+  --base-url   the endpoint, up to and including /v1
+  --model      the model id, as that server names it
+  --api-key    sent as a bearer token; the saved key goes only to its own address
+Images go as images and PDFs as files; how a server reads a PDF (natively, as
+extracted text, or through OCR) is set on that server.";
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let outcome = match cli.command {
-        Command::Serve { port } => serve::run(port),
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (command, rest) = match args.split_first() {
+        Some((command, rest)) => (Some(command.as_str()), rest),
+        None => (None, &[][..]),
+    };
+    let outcome = match command {
+        Some("import") => archive::import(rest),
+        Some("enrich") => enrich::run(rest),
+        Some("show") => archive::show(rest),
+        Some("list") => archive::list(),
+        Some("delete") => archive::delete(rest),
+        Some("entities") => entities::list(),
+        Some("merge") => entities::merge(rest),
+        Some("unmerge") => entities::unmerge(rest),
+        Some("serve") => serve::run(rest.first().cloned()),
+        Some("auth-list") => auth::list(),
+        Some("auth-password") => auth::password(rest),
+        Some("auth-reset") => auth::reset(),
+        None | Some("help" | "-h" | "--help") => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        Some(other) => Err(usage_failure(&format!("unknown command: {other}"))),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
