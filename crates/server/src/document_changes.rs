@@ -19,7 +19,7 @@ use zayla_core::render::page_count;
 
 use crate::documents::ApiDocument;
 use crate::session::SignedIn;
-use crate::{AppState, error, not_found};
+use crate::{AppState, error, json_body, not_found};
 
 /// As much as Bun lets a request carry by default.
 const IMPORT_LIMIT: usize = 128 * 1024 * 1024;
@@ -155,7 +155,7 @@ async fn set_owner(
     Path(hash): Path<String>,
     body: Bytes,
 ) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = json_body(&body);
     let Some(owner) = body_owner(&body) else {
         return error(
             StatusCode::BAD_REQUEST,

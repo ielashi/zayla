@@ -32,8 +32,8 @@ use zayla_core::auth::random_token;
 use zayla_core::connections::{Agent, ConnectionRef};
 
 use crate::AppState;
-use crate::error;
 use crate::session;
+use crate::{error, json_body};
 
 mod pages;
 
@@ -264,7 +264,7 @@ async fn register(State(state): State<AppState>, body: Bytes) -> Response {
     if issuer(&state).is_none() {
         return no_connected_apps();
     }
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = json_body(&body);
     let uris: Option<Vec<String>> = body
         .get("redirect_uris")
         .and_then(Value::as_array)

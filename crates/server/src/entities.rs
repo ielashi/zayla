@@ -14,10 +14,10 @@ use zayla_core::appearances::EntityKind;
 use zayla_core::entities::{EntityListing, browse, suggest_duplicates};
 use zayla_core::naming::{CountedName, NamingError};
 
-use crate::error;
 use crate::frontend::{not_found_page, shell};
 use crate::session::SignedIn;
 use crate::{AppState, not_found};
+use crate::{error, json_body};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -140,7 +140,7 @@ fn body_entity_id(value: Option<&Value>) -> Option<u64> {
 
 /// Merge two names: `{ a, b, displayName? }`.
 async fn merge(State(state): State<AppState>, _: SignedIn, body: Bytes) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = json_body(&body);
     let (Some(a), Some(b)) = (body_entity_id(body.get("a")), body_entity_id(body.get("b"))) else {
         return error(
             StatusCode::BAD_REQUEST,

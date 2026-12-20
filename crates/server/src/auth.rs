@@ -26,10 +26,10 @@ use zayla_core::auth::random_token;
 use zayla_core::library::User;
 
 use crate::AppState;
-use crate::error;
 use crate::session::{
     SESSION_COOKIE, SignedIn, Unauthorized, cookie, session_cookie, set_cookie, signed_in,
 };
+use crate::{error, json_body};
 
 /// The cookie a passkey ceremony in flight is named by.
 pub const CHALLENGE_COOKIE: &str = "zayla_challenge";
@@ -279,7 +279,7 @@ async fn password_login(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = json_body(&body);
     let wrong = || error(StatusCode::UNAUTHORIZED, "wrong password");
     let Some(typed) = string_field(&body, "password") else {
         return wrong();
@@ -304,7 +304,7 @@ async fn choose_password(
     signed: Result<SignedIn, Unauthorized>,
     body: Bytes,
 ) -> Response {
-    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let body = json_body(&body);
     let SignedIn(user) = match signed {
         Ok(signed) => signed,
         Err(refused) => return refused.into_response(),
