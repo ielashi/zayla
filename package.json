@@ -18,6 +18,7 @@
     "cli": "bun src/cli.ts",
     "test": "bun test",
     "parity": "bun test test/parity",
+    "parity:rust": "cargo build --quiet -p zayla-cli && bun test/parity/expected-failures.ts",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write --error-on-warnings .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.frontend.json"

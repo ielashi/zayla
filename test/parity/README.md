@@ -34,6 +34,32 @@ PARITY_READER_SERVER="zayla serve" PARITY_READER_CLI="zayla" bun run parity   # 
 PARITY_WRITER_SERVER="zayla serve" PARITY_WRITER_CLI="zayla" bun run parity   # Rust writes, TS reads
 ```
 
+## Against the Rust backend
+
+The Rust backend lives in the Cargo workspace at the repository's root
+(`crates/core`, `crates/server`, `crates/cli`; the binary is `zayla`). Until
+it reaches parity it fails some of the harness, so its run is checked against
+[`expected-failures.txt`](expected-failures.txt), one test per line, named
+`<file> > <describe blocks> > <test>`:
+
+```sh
+bun run parity:rust            # build target/debug/zayla, run the harness against it, check the list
+bun run parity:rust --update   # rewrite the list to exactly the tests that fail now
+```
+
+The run fails when a test not on the list fails, when a test on the list
+passes, or when the list names a test that doesn't exist, so the list can only
+shrink:
+
+- When your change makes a test pass, delete its line. Each line stands
+  alone, so changes that fix different tests don't collide.
+- When a new harness test is added that Rust doesn't pass yet, add its line,
+  or run `--update` and check the diff only adds lines.
+
+`PARITY_SERVER` and `PARITY_CLI`, when set, override `target/debug/zayla`.
+`cargo build` runs `bun build` for the frontend the binary embeds, so it needs
+`bun install` first.
+
 A backend is started with only `PATH`, `LIBRARY_DIR` and, when a test names
 them, `ZAYLA_URL` and `OPENROUTER_BASE_URL` (where it reaches OpenRouter,
 pointed at a fake one) in its environment. A server must print the address it
