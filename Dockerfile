@@ -1,13 +1,18 @@
 # Published to ghcr.io/ielashi/zayla for amd64 and arm64; see
 # .github/workflows/image.yml and "Install with Docker" in the README.
 
+# Bun, to build the frontend in the build stage below. Pinned to the machine's
+# own platform like that stage: a bare `COPY --from=oven/bun` would take the
+# image's platform's binary, which can't run there (`Exec format error`).
+FROM --platform=$BUILDPLATFORM oven/bun:1.3.11 AS bun
+
 # The Rust binary, with the frontend `bun build` makes and MuPDF built in
 # (ADR 0005), linked statically against musl. It is built on the machine's own
 # platform and cross-compiled for the image's with Zig, which is much faster
 # than building under emulation.
 FROM --platform=$BUILDPLATFORM rust:1.100-bookworm AS build
 ARG TARGETARCH
-COPY --from=oven/bun:1.3.11 /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libclang-dev python3-pip \
     && rm -rf /var/lib/apt/lists/* \
