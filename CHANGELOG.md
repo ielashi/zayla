@@ -6,11 +6,46 @@ Docker image at `ghcr.io/ielashi/zayla`.
 
 ## [Unreleased]
 
+Zayla's server and `zayla` command are rewritten in Rust
+([ADR 0005](docs/adr/0005-the-backend-is-rewritten-in-rust.md)). They do what
+they did before, over the same Library: nothing to migrate, nobody to sign in
+again, no app to reconnect.
+
+### Upgrading
+
+- **Pull the new image and restart.** `LIBRARY_DIR`, `PORT`, `ZAYLA_URL`, the
+  `/data` volume, uid 1000 and the health check are as they were. The image is
+  much smaller: it no longer carries Bun or `node_modules`.
+- **Optionally, run `zayla reformat` once**, with Zayla stopped. The new
+  version writes the Library's YAML files with small differences in formatting
+  (quoting, for example), never in meaning, and only when it changes a file.
+  `zayla reformat` rewrites every Document's record, `naming.yaml` and every
+  user file at once, so those differences land in one change if you keep the
+  Library in git or diff its backups, and prints how many files it rewrote.
+  Running it again rewrites nothing. With Compose:
+
+  ```sh
+  docker compose stop zayla
+  docker compose run --rm zayla zayla reformat
+  docker compose start zayla
+  ```
+
+- **Rolling back** is running the previous image (`ghcr.io/ielashi/zayla:0.4`)
+  on the same Library folder, reformatted or not. Each version reads what the
+  other writes; nothing has to be undone.
+
 ### Changed
 
 - **Signing in with a passkey requires user verification**: a PIN, a
-  fingerprint or Face ID. Sign-in used to ask for it as preferred, though it
-  was already checked; every passkey that signs in today already verifies.
+  fingerprint or Face ID. The browser used to be asked for it as preferred;
+  now it is asked for it as required. Zayla already refused a sign-in without
+  it, so every passkey that signs in today keeps working.
+- The Docker image runs a single `zayla` binary on Debian, with poppler for
+  drawing PDFs.
+
+### Added
+
+- `zayla reformat` rewrites every Library file the way this version writes it.
 
 ## [0.4.0] - 2026-12-20
 
