@@ -3,12 +3,14 @@ name: Release
 # Standalone `zayla` binaries, with the frontend and MuPDF built in: macOS
 # arm64, and Linux amd64 and arm64 linked statically against musl, so they run
 # on any distribution. Each is checked against the parity harness on its own
-# platform. Pull requests build and check them; a tag vX.Y.Z also attaches
-# them to a GitHub Release (a pre-release for v0.2.0-rc.1 and the like).
+# platform. main builds and checks them all; pull requests leave out macOS,
+# whose runners can take ten minutes to start. A tag vX.Y.Z also attaches them
+# to a GitHub Release (a pre-release for v0.2.0-rc.1 and the like).
 on:
   pull_request:
     branches: [main, rust-backend]
   push:
+    branches: [main]
     tags: ["v*.*.*"]
 
 concurrency:
@@ -23,49 +25,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        target: ${{ fromJSON(github.event_name == 'pull_request'
+          && '["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]'
+          || '["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "aarch64-apple-darwin"]') }}
         include:
-          - target: aarch64-apple-darwin
-            runner: macos-latest
           - target: x86_64-unknown-linux-musl
             runner: ubuntu-latest
           - target: aarch64-unknown-linux-musl
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner || 'macos-latest' }}
     env:
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
 
-      # Bun and Rust come from mise.toml, the same pins used locally.
-      - uses: jdx/mise-action@v2
-
-      - uses: Swatinem/rust-cache@v2
+      - id: build
+        uses: ./.github/actions/build-binary
         with:
-          key: ${{ matrix.target }}
+          target: ${{ matrix.target }}
 
-      - run: rustup target add "$TARGET"
-
-      # musl's C and C++ toolchain, for MuPDF, comes with Zig; mupdf-sys
-      # generates its bindings with libclang.
-      - name: Install Zig, cargo-zigbuild and libclang
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev
-          mise use --global zig@0.14.1 aqua:rust-cross/cargo-zigbuild@0.24.1
-
-      - run: bun install --frozen-lockfile
-
-      - name: Build
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            cargo zigbuild --release --locked -p zayla-cli --target "$TARGET"
-          else
-            cargo build --release --locked -p zayla-cli --target "$TARGET"
-          fi
-          bin="target/$TARGET/release/zayla"
-          ls -l "$bin"
-          file "$bin"
-          echo "BIN=$bin" >> "$GITHUB_ENV"
+      - run: echo "BIN=${{ steps.build.outputs.bin }}" >> "$GITHUB_ENV"
 
       # Fails if the binary needs a shared library: only the system's own
       # on macOS, nothing at all on Linux.
@@ -85,8 +64,11 @@ jobs:
 
       - name: Package
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          [ "$GITHUB_REF_TYPE" = tag ] || version="pr-${{ github.event.number }}"
+          case "$GITHUB_EVENT_NAME/$GITHUB_REF_TYPE" in
+            pull_request/*) version="pr-${{ github.event.number }}" ;;
+            */tag) version="${GITHUB_REF_NAME#v}" ;;
+            *) version="$GITHUB_REF_NAME" ;;
+          esac
           name="zayla-$version-$TARGET"
           mkdir "$name"
           cp "$BIN" LICENSE README.md CHANGELOG.md "$name/"

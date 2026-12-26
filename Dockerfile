@@ -1,6 +1,11 @@
 # Published to ghcr.io/ielashi/zayla for amd64 and arm64; see
 # .github/workflows/image.yml and "Install with Docker" in the README.
 
+# Where the binary comes from: `build` compiles it here, so that a plain
+# `docker build .` works; `prebuilt` takes dist/<amd64|arm64>/zayla, which is
+# how CI builds the published image.
+ARG BINARY=build
+
 # Bun, to build the frontend in the build stage below. Pinned to the machine's
 # own platform like that stage: a bare `COPY --from=oven/bun` would take the
 # image's platform's binary, which can't run there (`Exec format error`).
@@ -42,14 +47,23 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp "target/$target/release/zayla" /usr/local/bin/zayla \
     && mkdir /data
 
+# Artifacts lose their executable bit, hence the chmod.
+FROM scratch AS prebuilt
+ARG TARGETARCH
+COPY --chmod=755 dist/${TARGETARCH}/zayla /usr/local/bin/zayla
+# Makes the folder: there is no shell here to run mkdir.
+WORKDIR /data
+
+FROM ${BINARY} AS binary
+
 # Nothing but the binary, CA certificates, /tmp and time zones.
 FROM gcr.io/distroless/static-debian12
 LABEL org.opencontainers.image.source=https://github.com/ielashi/zayla \
       org.opencontainers.image.description="A personal archive for your documents" \
       org.opencontainers.image.licenses=AGPL-3.0-only
-COPY --from=build /usr/local/bin/zayla /usr/local/bin/zayla
+COPY --from=binary /usr/local/bin/zayla /usr/local/bin/zayla
 # uid 1000, as the image has always run, so an existing Library stays writable.
-COPY --from=build --chown=1000:1000 /data /data
+COPY --from=binary --chown=1000:1000 /data /data
 ENV LIBRARY_DIR=/data PORT=3000
 USER 1000:1000
 EXPOSE 3000

@@ -23,13 +23,49 @@ env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
+  # Built outside Docker, where the Rust cache carries over between runs: a
+  # Dockerfile's cache mounts don't, so each run would compile every dependency.
+  binary:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+          - arch: arm64
+            target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: build
+        uses: ./.github/actions/build-binary
+        with:
+          target: ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}
+          path: ${{ steps.build.outputs.bin }}
+          if-no-files-found: error
+          retention-days: 1
+
   image:
+    needs: binary
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # No QEMU: the binary is cross-compiled on the runner's own platform,
-      # and the arm64 image only has it copied in.
+      # Each artifact in a folder of its name: dist/amd64/zayla, dist/arm64/zayla.
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      # No QEMU: nothing runs in the arm64 image's build, which only has the
+      # binary copied in.
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -54,11 +90,10 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          build-args: BINARY=prebuilt
           platforms: linux/amd64
           load: true
           tags: zayla:try
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       # Starts as uid 1000 over an empty Library, answers, and reports
       # itself healthy through `zayla healthcheck`.
@@ -81,9 +116,8 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
+          build-args: BINARY=prebuilt
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
