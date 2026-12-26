@@ -59,7 +59,7 @@ helpers each live in their own module:
 | `passkey.ts` | `PasskeyDevice`, a software authenticator (`register`, `assert`, `stored`; `backedUp` or not, `verifiesUser` or not), and `signInWithPasskey`. |
 | `agent.ts` | `connectedAgent`, an MCP client connected through the whole OAuth flow. |
 | `cleanup.ts` | `putAwayAfterEach(() => [agent, zayla, provider, library])`: after each test, stop what it started and remove the folders it wrote. |
-| `archive.ts` | Files to add (`PIXEL`, `pdfOf`), `isJpeg`, `browser` (a signed-in browser's calls: `documents`, `upload`, `browse`, `entity`, `search`, `send`), `readYaml` and the API's types. |
+| `archive.ts` | Files to add (`PIXEL`, `pdfOf`), `isJpeg`, `jpegSize`, `browser` (a signed-in browser's calls: `documents`, `upload`, `browse`, `entity`, `search`, `send`), `readYaml` and the API's types. |
 
 Change the Library through `writer` and check it through `reader`, so the
 cross pairings test that each backend reads what the other wrote. A test that

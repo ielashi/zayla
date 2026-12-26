@@ -88,6 +88,8 @@ standalone binaries on GitHub Releases.
   when too many are waiting. After five wrong passwords in a row, each further
   try waits up to two seconds, until the right one is typed. There is no
   lockout, and passkeys and browsers already signed in are unaffected.
+- **A very long, narrow PDF page no longer uses up the server's memory.** It is
+  drawn whole at a smaller size. Ordinary pages look as they did.
 
 ## [0.5.0] - 2026-12-20
 

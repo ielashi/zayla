@@ -12,8 +12,18 @@ use crate::library::Document;
 /// How wide (and tall) a thumbnail is on its long side, in pixels.
 pub const THUMBNAIL_SIZE: u32 = 480;
 
-/// How wide a page image is, in pixels.
+/// How wide a page image is, in pixels, unless that makes it larger than
+/// [`MAX_PIXELS`].
 pub const PAGE_WIDTH: u32 = 1600;
+
+/// How many pixels a drawing may have, which bounds the memory it takes: 3
+/// bytes each, twice over while it is encoded. At [`PAGE_WIDTH`] it is a page
+/// 6250 tall, where A4 is 2263 and US legal 2636. A larger page is drawn
+/// smaller.
+const MAX_PIXELS: u32 = 10_000_000;
+
+/// How long a side of a drawing may be, in pixels: the most a JPEG can say.
+const MAX_SIDE: u32 = u16::MAX as u32;
 
 /// What Zayla needs from a PDF renderer.
 pub trait Renderer: Send + Sync {
@@ -21,11 +31,13 @@ pub trait Renderer: Send + Sync {
     fn page_count(&self, pdf: &Path) -> Option<u32>;
 
     /// Draw the first page of `pdf` as a JPEG at `jpeg`, [`THUMBNAIL_SIZE`]
-    /// pixels on its long side.
+    /// pixels on its long side. Fails for a page so narrow that it would be
+    /// less than a pixel across.
     fn thumbnail(&self, pdf: &Path, jpeg: &Path) -> io::Result<()>;
 
     /// Draw page `n` (from 1) of `pdf` as a JPEG at `jpeg`, [`PAGE_WIDTH`]
-    /// pixels wide.
+    /// pixels wide, or smaller when it would be too large to draw so. Fails
+    /// for a page that would then be less than a pixel across.
     fn page(&self, pdf: &Path, n: u32, jpeg: &Path) -> io::Result<()>;
 }
 
@@ -39,7 +51,8 @@ const JPEG_QUALITY: u8 = 75;
 
 impl MuPdf {
     /// Draw page `n` (from 1) of `pdf` as a JPEG at `jpeg`, scaled by what
-    /// `scale` makes of the page's width and height in points.
+    /// `scale` makes of the page's width and height in points, or by less
+    /// where [`scale_to_fit`] says so.
     fn draw(
         pdf: &Path,
         n: u32,
@@ -62,7 +75,9 @@ impl MuPdf {
         }
         let page = document.load_page(index).map_err(failed)?;
         let bounds = page.bounds().map_err(failed)?;
-        let s = scale(bounds.width(), bounds.height());
+        // Settled before MuPDF allocates anything.
+        let s = scale_to_fit(bounds, scale(bounds.width(), bounds.height()))
+            .ok_or_else(|| io::Error::other(format!("page {n} has no size it can be drawn at")))?;
         let pixmap = page
             .to_pixmap(
                 &mupdf::Matrix::new_scale(s, s),
@@ -89,6 +104,45 @@ impl MuPdf {
             )
             .map_err(io::Error::other)
     }
+}
+
+/// The scale to draw a page of these `bounds` at: `wanted`, or the smaller one
+/// that keeps the drawing within [`MAX_PIXELS`] and [`MAX_SIDE`]. None when the
+/// bounds aren't a size, or when a side would be less than a pixel.
+fn scale_to_fit(bounds: mupdf::Rect, wanted: f32) -> Option<f32> {
+    // MuPDF doesn't scale what it takes for an infinite page.
+    if bounds == mupdf::Rect::INF {
+        return None;
+    }
+    let (w, h) = (f64::from(bounds.width()), f64::from(bounds.height()));
+    let usable = |x: f64| x.is_finite() && x > 0.0;
+    if !usable(w) || !usable(h) || !usable(wanted.into()) {
+        return None;
+    }
+    let scale = if fits(bounds, wanted) {
+        wanted
+    } else {
+        // Rounding outwards adds less than 2 pixels to a side, so this is the
+        // s where (w·s + 2)(h·s + 2) = MAX_PIXELS, or where the longer side
+        // is MAX_SIDE if that is smaller.
+        let room = f64::from(MAX_PIXELS) - 4.0;
+        let by_area = room / (w + h + ((w + h).powi(2) + w * h * room).sqrt());
+        let by_side = f64::from(MAX_SIDE - 2) / w.max(h);
+        by_area.min(by_side) as f32
+    };
+    let shortest = w.min(h) * f64::from(scale);
+    (shortest >= 1.0 && fits(bounds, scale)).then_some(scale)
+}
+
+/// Whether a page of these `bounds` drawn at `scale` is within [`MAX_PIXELS`]
+/// and [`MAX_SIDE`], counting the pixels as MuPDF's `fz_round_rect` does:
+/// outwards to whole ones, but for a thousandth.
+fn fits(bounds: mupdf::Rect, scale: f32) -> bool {
+    let side = |from: f32, to: f32| {
+        f64::from((to * scale - 0.001).ceil()) - f64::from((from * scale + 0.001).floor())
+    };
+    let (width, height) = (side(bounds.x0, bounds.x1), side(bounds.y0, bounds.y1));
+    width.max(height) <= f64::from(MAX_SIDE) && width * height <= f64::from(MAX_PIXELS)
 }
 
 /// The PDF at `pdf`, opened as one whatever its name ends in.
@@ -295,6 +349,11 @@ mod tests {
     /// A valid PDF of `pages` blank US-letter pages (612 × 792 points), as
     /// the parity harness writes them.
     fn pdf_of(pages: usize) -> String {
+        pdf_with(pages, "/MediaBox [0 0 612 792]")
+    }
+
+    /// A valid PDF of `pages` blank pages, each with the entries `page` gives.
+    fn pdf_with(pages: usize, page: &str) -> String {
         let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", i + 3)).collect();
         let mut objects = vec![
             "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -305,7 +364,7 @@ mod tests {
         ];
         objects.extend(
             kids.iter()
-                .map(|_| "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_owned()),
+                .map(|_| format!("<< /Type /Page /Parent 2 0 R {page} >>")),
         );
         let mut body = String::from("%PDF-1.4\n");
         let mut offsets = vec![];
@@ -367,5 +426,141 @@ mod tests {
         );
 
         assert!(MuPdf.page(&pdf, 4, &dir.path().join("page-4.jpg")).is_err());
+    }
+
+    /// The size of what `draw` draws of a one-page PDF whose page has the
+    /// entries `page` gives; none when it can't be drawn.
+    fn size_drawn(
+        page: &str,
+        draw: impl FnOnce(&Path, &Path) -> io::Result<()>,
+    ) -> Option<(u32, u32)> {
+        let dir = tempfile::tempdir().unwrap();
+        let (pdf, jpeg) = (dir.path().join("one.pdf"), dir.path().join("one.jpg"));
+        std::fs::write(&pdf, pdf_with(1, page)).unwrap();
+        draw(&pdf, &jpeg).ok()?;
+        jpeg_size(&std::fs::read(&jpeg).unwrap())
+    }
+
+    #[test]
+    fn a_narrow_tall_page_is_drawn_smaller_and_whole() {
+        // 1600 wide, it would be 16000 tall: 25.6 million pixels.
+        let page = "/MediaBox [0 0 100 1000]";
+        assert_eq!(
+            size_drawn(page, |pdf, jpeg| MuPdf.page(pdf, 1, jpeg)),
+            Some((999, 9990))
+        );
+        assert_eq!(
+            size_drawn(page, |pdf, jpeg| MuPdf.thumbnail(pdf, jpeg)),
+            Some((48, 480))
+        );
+        // The same page lying on its side, turned upright by /Rotate.
+        assert_eq!(
+            size_drawn("/MediaBox [0 0 1000 100] /Rotate 90", |pdf, jpeg| {
+                MuPdf.page(pdf, 1, jpeg)
+            }),
+            Some((999, 9990))
+        );
+    }
+
+    #[test]
+    fn a_page_with_no_size_to_draw_at_is_an_error() {
+        // Too narrow for a thumbnail to be a pixel wide.
+        assert_eq!(
+            size_drawn("/MediaBox [0 0 1 1000]", |pdf, jpeg| MuPdf
+                .thumbnail(pdf, jpeg)),
+            None
+        );
+        for page in [
+            // What MuPDF takes for an infinite page.
+            "/MediaBox [-2147483648 -2147483648 2147483520 2147483520]",
+            "/MediaBox [0 0 612 792] /UserUnit 0",
+        ] {
+            assert_eq!(
+                size_drawn(page, |pdf, jpeg| MuPdf.page(pdf, 1, jpeg)),
+                None,
+                "{page}"
+            );
+            assert_eq!(
+                size_drawn(page, |pdf, jpeg| MuPdf.thumbnail(pdf, jpeg)),
+                None,
+                "{page}"
+            );
+        }
+    }
+
+    /// A page of this size in points, its corner at the origin.
+    fn sized(width: f32, height: f32) -> mupdf::Rect {
+        mupdf::Rect::new(0.0, 0.0, width, height)
+    }
+
+    #[test]
+    fn ordinary_pages_keep_the_scale_asked_for() {
+        for (name, w, h) in [
+            ("A4", 595.276, 841.89),
+            ("A4 landscape", 841.89, 595.276),
+            ("A3", 841.89, 1190.551),
+            ("Letter", 612.0, 792.0),
+            ("Legal", 612.0, 1008.0),
+            ("Tabloid", 792.0, 1224.0),
+        ] {
+            let wanted = PAGE_WIDTH as f32 / w;
+            assert_eq!(scale_to_fit(sized(w, h), wanted), Some(wanted), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_page_too_large_is_scaled_to_just_within_the_bounds() {
+        for (w, h) in [
+            (100.0, 1000.0),
+            (10.0, 1000.0),
+            (1.0, 14_400.0),
+            (3.7, 9_999.9),
+            (0.001, 1.0),
+            (1e-30, 1e-27),
+            (1e15, 1e18),
+        ] {
+            let wanted = PAGE_WIDTH as f32 / w;
+            let scale = scale_to_fit(sized(w, h), wanted).unwrap();
+            let (width, height) = ((w * scale).ceil(), (h * scale).ceil());
+            assert!(scale < wanted, "{w} × {h}");
+            assert!(height <= 65_535.0, "{w} × {h}: {height} tall");
+            assert!(width * height <= 10_000_000.0, "{w} × {h}");
+            // And no smaller than it has to be.
+            assert!(
+                height > 65_500.0 || width * height > 9_900_000.0,
+                "{w} × {h}: {width} × {height}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_page_that_straddles_pixels_counts_all_it_touches() {
+        // 2000 × 5000 is exactly the budget; off the grid it covers one more
+        // pixel each way.
+        assert_eq!(scale_to_fit(sized(2000.0, 5000.0), 1.0), Some(1.0));
+        let off = mupdf::Rect::new(0.5, 0.5, 2000.5, 5000.5);
+        assert!(scale_to_fit(off, 1.0).unwrap() < 1.0);
+    }
+
+    #[test]
+    fn bounds_that_are_no_size_have_no_scale() {
+        let (nan, inf) = (f32::NAN, f32::INFINITY);
+        for bounds in [
+            sized(0.0, 100.0),
+            sized(100.0, 0.0),
+            sized(-100.0, 100.0),
+            sized(nan, 100.0),
+            sized(100.0, nan),
+            sized(100.0, inf),
+            mupdf::Rect::new(-inf, 0.0, 100.0, 100.0),
+            mupdf::Rect::INF,
+        ] {
+            assert_eq!(scale_to_fit(bounds, 1.0), None, "{bounds:?}");
+        }
+        for wanted in [0.0, -1.0, nan, inf] {
+            assert_eq!(scale_to_fit(sized(100.0, 100.0), wanted), None);
+        }
+        // Within the bounds only at less than a pixel wide.
+        assert_eq!(scale_to_fit(sized(1.0, 100_000.0), 1600.0), None);
     }
 }
