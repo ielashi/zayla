@@ -73,6 +73,8 @@ standalone binaries on GitHub Releases.
 - **Searching from Organizations, People or anyone's page shows the Documents
   it finds**, where before nothing on the page changed. Going back returns to
   the page you searched from, and coming back to a search finds it as it was.
+- On a narrow phone, every tab in Settings is in sight, "Separate" stays in one
+  piece, and the small links and date controls are easier to tap.
 
 ## [0.5.0] - 2026-12-20
 

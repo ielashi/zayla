@@ -183,6 +183,8 @@
   margin-right: 12px;
 }
 .ep-undo {
+  flex: none;
+  white-space: nowrap;
   min-height: 24px;
   font: inherit;
   font-size: 12px;
@@ -200,6 +202,18 @@
 .ep-undo:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The narrowest phones: each fact below its label, where a name has the width
+   to stay whole beside its button. */
+@media (max-width: 360px) {
+  .kv.ep-facts {
+    grid-template-columns: 1fr;
+    row-gap: 0;
+  }
+  .kv.ep-facts dd {
+    margin-bottom: 8px;
+  }
 }
 
 /* The names that look like this one. A suggestion, so it is set as a question
