@@ -7,8 +7,40 @@ standalone binaries on GitHub Releases.
 
 ## [Unreleased]
 
+### Upgrading
+
+- **Your model has to accept images.** PDFs are now sent as images of their
+  pages, so a model that reads only text or only PDF files can no longer read
+  your Documents. Choose another in Settings if yours is one of those.
+- **Nothing is read again on its own.** A Document whose text was never read
+  now says so when you open it, and offers to read just that.
+
 ### Changed
 
+- **A Document is read in two separate steps**, one for its details (title,
+  date, sender and so on) and one for its text, each a request of its own to
+  the same model. Whatever works is saved: a Document whose text couldn't be
+  read still gets its details, and one whose details couldn't be read can
+  still be found by its text. Each can be retried without the other, in the
+  Document's panel or with `zayla enrich <hash> --only details` or
+  `--only text`.
+- **An unusable answer is asked for once more**: details that aren't readable
+  JSON, or text that came back empty. The cost Zayla reports covers every
+  request, retries included.
+- **PDFs are sent as page images, never as files.** The details come from the
+  first 10 pages. The text comes from all of them, 10 at a time, so a long
+  Document no longer has to fit in one answer. A PDF whose pages can't be drawn
+  fails and says so, rather than being sent without them.
+- **More OpenRouter models to choose from.** Settings now offers every model
+  that reads images and answers in text, including those that don't take PDF
+  files.
+- **Processing a Document again replaces each half on its own.** If only the
+  details or only the text can be read this time, the other stays as it was,
+  and each records the model that made it. New text that is missing some pages
+  never replaces text that is already there.
+- **For connected agents**: `get_transcription` gives an empty `text` for a
+  Document that was read and has no words, and a null one when its text hasn't
+  been read yet. `get_document` says the same in `transcription.empty`.
 - The recommended model for OpenRouter is now `google/gemini-3.5-flash-lite`
   instead of `google/gemini-3.6-flash`. In our tests on 50 demo documents it
   read about as well, for roughly a quarter of the cost and in a third of the

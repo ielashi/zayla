@@ -76,7 +76,7 @@ pub fn show(args: &[String]) -> Result<(), Failure> {
     match matches.as_slice() {
         [] => Err(Failure(format!("no document matching: {reference}"))),
         [only] => {
-            print_document(only, &languages);
+            print_document(only, &languages, library.has_transcription(only));
             Ok(())
         }
         many => {
@@ -96,7 +96,7 @@ pub fn show(args: &[String]) -> Result<(), Failure> {
     }
 }
 
-fn print_document(d: &Document, languages: &[String]) {
+fn print_document(d: &Document, languages: &[String], has_text: bool) {
     let row = |key: &str, value: &str| println!("  {}{value}", pad_end(key, 11));
     let list = |items: &Option<Vec<String>>| match items {
         Some(items) if !items.is_empty() => items.join(", "),
@@ -147,7 +147,17 @@ fn print_document(d: &Document, languages: &[String]) {
                     or_unknown(e.enriched_at)
                 ),
             );
+            if !has_text {
+                println!(
+                    "\n  (its text hasn't been read yet — run: zayla enrich {} --only text)",
+                    d.hash
+                );
+            }
         }
+        _ if has_text => println!(
+            "\n  (its text was read, but not its details — run: zayla enrich {} --only details)",
+            d.hash
+        ),
         Status::NeedsOcr => println!(
             "\n  (flagged for a vision pass before the pipeline went vision-only — re-run: zayla enrich {short})"
         ),

@@ -160,6 +160,7 @@ test("show prints a read Document's whole record, by a prefix of its hash", asyn
     date: "2024-03-01",
     people: ["Erika Muster", "Hans Müller"],
     keywords: ["Mietvertrag", "Kaution"],
+    transcription: "Die Kaution beträgt drei Monatsmieten.",
     readBy: {
       model: "vision-model-1",
       baseUrl: "https://models.example.net/v1",
@@ -522,7 +523,8 @@ test("enrich reads every Document waiting, with the only user's Provider, and sa
       `enriched   ${b.slice(0, 12)}  Apartment lease`,
     ].sort(),
   );
-  expect(provider.requests).toHaveLength(2);
+  // Two Documents, in two steps each.
+  expect(provider.requests).toHaveLength(4);
 
   const again = await reader.run(library, ["enrich"]);
   expect(again).toMatchObject({ exitCode: 0, stdout: "(nothing to enrich)\n" });

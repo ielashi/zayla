@@ -75,13 +75,10 @@ impl MuPdf {
         let too_big = || io::Error::other(format!("page {n} is too big to draw"));
         let row = width as usize * usize::from(pixmap.n());
         let stride = usize::try_from(pixmap.stride()).map_err(|_| too_big())?;
-        let rgb: Vec<u8> = pixmap
-            .samples()
-            .chunks(stride)
-            .take(height as usize)
-            .flat_map(|line| &line[..row])
-            .copied()
-            .collect();
+        let mut rgb: Vec<u8> = Vec::with_capacity(row * height as usize);
+        for line in pixmap.samples().chunks(stride).take(height as usize) {
+            rgb.extend_from_slice(&line[..row]);
+        }
         jpeg_encoder::Encoder::new_file(jpeg, JPEG_QUALITY)
             .map_err(io::Error::other)?
             .encode(

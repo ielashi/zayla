@@ -46,10 +46,15 @@ export type ApiDocument = {
   sender: Party | null;
   receiver: Party | null;
   /**
-   * The model that made the Document's reading, or the backend an older
+   * The model that read the Document's details, or the backend an older
    * Enrichment named instead; null when it has none, or none is recorded.
    */
   readBy: string | null;
+  /**
+   * That its text was read, and by which model when that is recorded; null
+   * while it is still to be read. A Document found to have no words has one.
+   */
+  transcription: { readBy: string | null } | null;
   /**
    * How many pages the Original has, each served by
    * `/api/documents/:hash/pages/:n`: one for an image, null when it isn't

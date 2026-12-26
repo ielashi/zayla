@@ -162,7 +162,7 @@ pub fn list_models(base_url: &str, api_key: Option<&str>) -> Result<Vec<String>,
 }
 
 /// The model ids OpenRouter offers for reading Documents, sorted: those that
-/// read images and PDFs themselves and answer in text, and, with Zero
+/// read images and answer in text, and, with Zero
 /// retention, only those with a host on its `GET /endpoints/zdr`.
 pub fn list_open_router_models(
     base_url: &str,
@@ -186,8 +186,8 @@ pub fn list_open_router_models(
 }
 
 /// Whether an entry of OpenRouter's `GET /models` reads a Document and answers
-/// in words. Images and PDFs must both be its own input, as OpenRouter sends a
-/// PDF for a model without `file` through OCR elsewhere first; a `:batch`
+/// in words. Images are all it has to take, as a PDF is sent as images of its
+/// pages; a `:batch`
 /// model is for its batch API, not a request that waits on its answer.
 fn reads_documents(entry: &Value) -> bool {
     let Some(id) = entry.get("id").and_then(Value::as_str) else {
@@ -203,8 +203,7 @@ fn reads_documents(entry: &Value) -> bool {
             .and_then(Value::as_array)
     };
     let has = |list: &Vec<Value>, what: &str| list.iter().any(|v| v.as_str() == Some(what));
-    let input_ok =
-        modalities("input_modalities").is_some_and(|i| has(i, "image") && has(i, "file"));
+    let input_ok = modalities("input_modalities").is_some_and(|i| has(i, "image"));
     let output_ok = modalities("output_modalities")
         .is_some_and(|o| o.len() == 1 && o[0].as_str() == Some("text"));
     input_ok && output_ok

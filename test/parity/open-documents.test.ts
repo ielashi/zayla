@@ -138,7 +138,7 @@ test("get_document gives a Document's Enrichment, in its user's Reading language
       address: "https://models.example.net/v1",
       at: "2024-03-02T10:00:00.000Z",
     },
-    transcription: { exists: true, complete: true },
+    transcription: { exists: true, empty: false, complete: true },
   });
   expect(doc.involved).toHaveLength(4);
 });
@@ -164,7 +164,7 @@ test("a Document still waiting to be read is reported as unread, not as empty", 
     unread: true,
     title: null,
     readBy: null,
-    transcription: { exists: false, complete: null },
+    transcription: { exists: false, empty: null, complete: null },
   });
 });
 

@@ -1,6 +1,6 @@
 //! Finding and listing the Library's Documents.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::files;
 use crate::library::{Document, Library};
@@ -41,6 +41,18 @@ impl Library {
     pub fn original_path(&self, document: &Document) -> PathBuf {
         files::object_path(self.root(), &document.hash, &document.file.ext)
     }
+
+    /// Whether a Document has a Transcription; see [`has_transcription`].
+    pub fn has_transcription(&self, document: &Document) -> bool {
+        has_transcription(self.root(), &document.hash)
+    }
+}
+
+/// Whether a Document of the Library at `root` has a Transcription. One that
+/// is there but empty is a Document read and found to have no words; none at
+/// all is one whose text is still to be read.
+pub fn has_transcription(root: &Path, hash: &str) -> bool {
+    files::transcription_path(root, hash).is_file()
 }
 
 impl Document {
@@ -53,7 +65,7 @@ impl Document {
         }
     }
 
-    /// The model that read it, or the legacy name of the backend that did.
+    /// The model that read its details, or the legacy name of the backend that did.
     pub fn read_by(&self) -> Option<&str> {
         let enrichment = self.file.enrichment.as_ref()?;
         enrichment

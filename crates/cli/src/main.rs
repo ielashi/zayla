@@ -30,8 +30,9 @@ pub const USAGE: &str = "zayla
 Usage:
   zayla import <file>    Ingest a document into the library
   zayla enrich [<hash>] [--base-url U] [--model M] [--api-key K]
-                             Send documents to a vision model & index metadata
-                             (all pending if no hash)
+               [--only details|text]
+                             Send documents to a vision model, which reads their
+                             details and their text (all pending if no hash)
   zayla show <hash>      Print a document's full record (hash or 12-char prefix)
   zayla list             List catalogued documents
   zayla entities         List the persons & organizations the documents
@@ -73,8 +74,10 @@ one run, without saving:
   --base-url   the endpoint, up to and including /v1
   --model      the model id, as that server names it
   --api-key    sent as a bearer token; the saved key goes only to its own address
-Images go as images and PDFs as files; how a server reads a PDF (natively, as
-extracted text, or through OCR) is set on that server.";
+Every document goes as images, a PDF as one of each page, so the model has to be
+one that takes images. Details and text are read in two separate steps, and one
+that works is saved even if the other fails; --only reads just the one named
+again.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

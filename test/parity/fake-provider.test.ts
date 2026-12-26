@@ -36,7 +36,7 @@ test("a Document enriched by the Provider a user file points at is served with w
   const enriched = await writer.run(library, ["enrich", lease]);
   expect(enriched.exitCode).toBe(0);
 
-  expect(provider.requests).toHaveLength(1);
+  expect(provider.requests).toHaveLength(2);
   expect(provider.requests[0]).toMatchObject({
     path: "/v1/chat/completions",
     authorization: "Bearer sk-test",

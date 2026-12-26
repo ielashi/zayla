@@ -12,7 +12,12 @@ import {
 import { type Backend, type RunningZayla, reader, writer } from "./backend.ts";
 import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
-import { completion, reading } from "./provider.ts";
+import {
+  completion,
+  type ProviderRequest,
+  reading,
+  stepOf,
+} from "./provider.ts";
 
 let zayla: RunningZayla | null = null;
 let library = "";
@@ -643,9 +648,10 @@ test("a Document Deleted while it was being read answers not found, and stays De
   let deleteIt = async () => {};
   const provider = Bun.serve({
     port: 0,
-    async fetch() {
+    async fetch(req) {
+      const step = stepOf((await req.json()) as ProviderRequest["body"]);
       await deleteIt();
-      return completion(reading({ title: { EN: "Invoice" } }));
+      return completion(reading({ title: { EN: "Invoice" } })[step]);
     },
   });
   try {

@@ -14,10 +14,8 @@ use serde_json::{Value, json};
 use zayla_core::document_edits::is_calendar_date;
 use zayla_core::files::document::OwnerFields;
 use zayla_core::import::{DeleteError, Imported};
-use zayla_core::library::Document;
-use zayla_core::render::page_count;
 
-use crate::documents::ApiDocument;
+use crate::documents::api_document;
 use crate::session::SignedIn;
 use crate::{AppState, error, json_body, not_found};
 
@@ -38,18 +36,6 @@ pub fn routes() -> Router<AppState> {
 
 async fn not_found_fallback() -> Response {
     not_found()
-}
-
-/// `d` as the gallery gets it, counting its pages off the async runtime.
-async fn api_document(state: &AppState, d: Document, languages: Vec<String>) -> Value {
-    let root = state.library().root().to_owned();
-    let renderer = state.renderer.clone();
-    tokio::task::spawn_blocking(move || {
-        let pages = page_count(&root, &d, renderer.as_ref());
-        serde_json::to_value(ApiDocument::new(&d, &languages, pages)).unwrap_or(Value::Null)
-    })
-    .await
-    .unwrap_or(Value::Null)
 }
 
 /// Add one or more files (multipart, field `files`), each answered in order:

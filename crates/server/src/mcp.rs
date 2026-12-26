@@ -182,19 +182,19 @@ When nothing is found, retry with synonyms and with translations into the langua
 Each result has the document's hash, its title in the user's reading languages (null for a document not yet read), its date, its sender and receiver, and, for a document found only through its transcription, the passage that matched."#;
 
 /// What the get_document tool tells an agent it gives.
-const GET_DOCUMENT_DESCRIPTION: &str = r#"Open one document of the user's Zayla library and get everything Zayla's model read out of it: its title and summary in each of the user's reading languages (and "title"/"summary" in the one the user is shown), the languages it is written in, its date, sender, receiver and keywords, the people and organizations it involves with the part each played, which model read it at which address and when ("readBy"), and whether it has a transcription and whether that transcription is complete.
+const GET_DOCUMENT_DESCRIPTION: &str = r#"Open one document of the user's Zayla library and get everything Zayla's model read out of it: its title and summary in each of the user's reading languages (and "title"/"summary" in the one the user is shown), the languages it is written in, its date, sender, receiver and keywords, the people and organizations it involves with the part each played, which model read these at which address and when ("readBy"), and whether it has a transcription, whether that is empty because the document has no text, and whether it is complete.
 
-A document with "unread": true is still waiting to be read by a model: its fields are empty because nothing has been read out of it yet, not because the document is empty. Its original can still be opened with get_original."#;
+A document with "unread": true is still waiting to be read by a model: its fields are empty because they have not been read out of it yet, not because the document is empty. Its original can still be opened with get_original, and its transcription may be there already: when "transcription" has "exists": true, get_transcription gives it. "exists": false means no text has been read from it yet, not that it has none."#;
 
 /// What the get_transcription tool tells an agent it gives.
 const GET_TRANSCRIPTION_DESCRIPTION: &str = r#"Read the transcription of one document of the user's Zayla library: what the document says, word for word, as a model read it, in the document's own language.
 
-A transcription is a best-effort reading, so the original (get_original) is the authority on what the document says. "complete" is false when the model ran out of room and stopped before the document ended, so the text is missing its end; null when that is not known. "text" is null when the document has no transcription — it has not been read yet, or the model read nothing back."#;
+A transcription is a best-effort reading, so the original (get_original) is the authority on what the document says. "complete" is false when part of the document could not be read or the model ran out of room, so some of the text is missing; null when that is not known. "text" is null when there is no transcription yet: the document may well have text, but none has been read from it. "text" is an empty string when the document was read and has no text in it, such as a photo."#;
 
 /// What the get_original tool tells an agent it gives.
 const GET_ORIGINAL_DESCRIPTION: &str = r#"Open the original file of one document of the user's Zayla library: the exact bytes that were filed, which are the authority on what the document says. An image comes back as an image; a PDF or any other file comes back as an embedded file with its media type.
 
-Use it to check something the transcription may have misread, to read past where an incomplete transcription stops, or to look at a document that has not been read yet."#;
+Use it to check something the transcription may have misread, to read what an incomplete transcription is missing, or to look at a document that has not been read yet."#;
 
 /// What the list_documents tool tells an agent it gives.
 const LIST_DOCUMENTS_DESCRIPTION: &str = r#"List the documents of the user's Zayla library, newest first by each document's own date (the date on the letter, not when it was filed). Documents whose date is unknown come last.
@@ -479,8 +479,8 @@ fn document_at<'a>(library: &'a Library, reference: &str) -> Result<&'a Document
     }
 }
 
-/// Whether a Transcription is known to be complete: false when the reading
-/// ran out of room, null when that was never recorded.
+/// Whether a Transcription is known to be complete: false when any of it was
+/// cut off or is missing, null when that was never recorded.
 fn is_complete(document: &Document) -> Value {
     document
         .file
@@ -490,7 +490,8 @@ fn is_complete(document: &Document) -> Value {
         .map_or(Value::Null, |truncated| (!truncated).into())
 }
 
-/// A Document with its whole Enrichment, as `get_document` gives it.
+/// A Document with its whole Enrichment, and what is known of its
+/// Transcription, as `get_document` gives it.
 fn document_out(library: &Library, document: &Document, languages: &[String]) -> Value {
     let f = &document.file;
     let shown = document.shown_text(languages);
@@ -526,7 +527,8 @@ fn document_out(library: &Library, document: &Document, languages: &[String]) ->
     } else {
         Value::Null
     };
-    let exists = files::transcription_path(library.root(), &document.hash).exists();
+    let transcription =
+        std::fs::metadata(files::transcription_path(library.root(), &document.hash)).ok();
     json!({
         "hash": document.hash,
         "filename": f.filename,
@@ -545,8 +547,9 @@ fn document_out(library: &Library, document: &Document, languages: &[String]) ->
         "involved": involved,
         "readBy": read_by,
         "transcription": {
-            "exists": exists,
-            "complete": if exists { is_complete(document) } else { Value::Null },
+            "exists": transcription.is_some(),
+            "empty": transcription.as_ref().map(|t| t.len() == 0),
+            "complete": if transcription.is_some() { is_complete(document) } else { Value::Null },
         },
     })
 }
@@ -559,13 +562,20 @@ fn transcription_out(library: &Library, document: &Document) -> CallToolResult {
         Some(_) => is_complete(document),
         None => Value::Null,
     };
-    let incomplete = complete == Value::Bool(false);
+    let note = match text.as_deref() {
+        None => Some(
+            "This document has no transcription yet, which doesn't mean it has no text. The original, from get_original, shows what it says.",
+        ),
+        Some("") => Some("This document was read, and has no text in it."),
+        Some(_) if complete == Value::Bool(false) => Some(
+            "This transcription is incomplete: part of the document's text is missing from it. The original, from get_original, has the rest.",
+        ),
+        Some(_) => None,
+    };
     let mut answered =
         answer(&json!({ "hash": document.hash, "text": text, "complete": complete }));
-    if incomplete {
-        answered.content.push(ContentBlock::text(
-            "This transcription is incomplete: the model stopped reading before the document ended. The original, from get_original, has the rest.",
-        ));
+    if let Some(note) = note {
+        answered.content.push(ContentBlock::text(note));
     }
     answered
 }

@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { isJpeg, pdfOf } from "./archive.ts";
 import { type RunningZayla, reader, writer } from "./backend.ts";
 import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
 import {
   completion,
   type FakeProvider,
+  imagesOf,
+  type ProviderRequest,
   type Reply,
   reading,
   startFakeProvider,
@@ -23,7 +26,9 @@ putAwayAfterEach(() => {
 });
 
 /** A fake Provider, stopped after the test. */
-function fakeProvider(reply?: Reply | (() => Reply)): FakeProvider {
+function fakeProvider(
+  reply?: Reply | ((request: ProviderRequest) => Reply),
+): FakeProvider {
   const provider = startFakeProvider({ reply });
   providers.push(provider);
   return provider;
@@ -108,11 +113,16 @@ test("a Document is read by the Provider its user chose, and records which model
     title: "Invoice",
     readBy: "gemma",
   });
-  expect(provider.requests).toHaveLength(1);
-  expect(provider.requests[0]).toMatchObject({
-    path: "/v1/chat/completions",
-    authorization: "Bearer sk-secret",
-  });
+  expect(provider.requests.map((r) => r.step).sort()).toEqual([
+    "transcribe",
+    "understand",
+  ]);
+  for (const request of provider.requests)
+    expect(request).toMatchObject({
+      path: "/v1/chat/completions",
+      authorization: "Bearer sk-secret",
+      body: { model: "gemma" },
+    });
 
   const file = await documentFile(hash);
   expect(file.status).toBe("enriched");
@@ -226,18 +236,20 @@ test("an image goes to the Provider as an image, with the instructions as the sy
 
   expect((await writer.run(library, ["enrich", hash])).exitCode).toBe(0);
 
-  const [request] = provider.requests;
-  expect(request?.authorization).toBeNull();
-  const body = request?.body ?? {};
-  expect(Object.keys(body).sort()).toEqual(["messages", "model"]);
-  expect(body.model).toBe("gemma");
-  expect(body.messages?.map((m) => m.role)).toEqual(["system", "user"]);
-  expect(typeof body.messages?.[0]?.content).toBe("string");
-  expect(body.messages?.[1]?.content).toContainEqual({
-    type: "image_url",
-    image_url: { url: `data:image/png;base64,${base64("PNGDATA")}` },
-  });
-  expect(body.messages?.[1]?.content).toContainEqual({
+  expect(provider.requests).toHaveLength(2);
+  for (const { authorization, body } of provider.requests) {
+    expect(authorization).toBeNull();
+    expect(Object.keys(body).sort()).toEqual(["messages", "model"]);
+    expect(body.model).toBe("gemma");
+    expect(body.messages?.map((m) => m.role)).toEqual(["system", "user"]);
+    expect(typeof body.messages?.[0]?.content).toBe("string");
+    expect(body.messages?.[1]?.content).toContainEqual({
+      type: "image_url",
+      image_url: { url: `data:image/png;base64,${base64("PNGDATA")}` },
+    });
+  }
+  const understand = provider.requests.find((r) => r.step === "understand");
+  expect(understand?.body.messages?.[1]?.content).toContainEqual({
     type: "text",
     text: "Original filename: scan.png",
   });
@@ -257,19 +269,23 @@ test("the instructions sent to a Provider don't ask for deadlines", async () => 
 
   expect((await writer.run(library, ["enrich", hash])).exitCode).toBe(0);
 
-  const system = String(provider.requests[0]?.body.messages?.[0]?.content);
-  expect(system).toContain("summary");
-  expect(system).not.toMatch(/deadline/i);
+  const systems = provider.requests.map((r) =>
+    String(r.body.messages?.[0]?.content),
+  );
+  expect(systems.join("\n")).toContain("summary");
+  expect(systems.join("\n")).not.toMatch(/deadline/i);
 });
 
 test("deadlines a Document's file holds survive a re-reading, even by a model that gives others", async () => {
   // A model may answer with deadlines nobody asked it for.
-  const provider = fakeProvider(
-    JSON.stringify({
-      ...JSON.parse(reading({ title: { EN: "New reading" } })),
+  const read = reading({ title: { EN: "New reading" } });
+  const provider = fakeProvider({
+    ...read,
+    understand: JSON.stringify({
+      ...JSON.parse(read.understand),
       deadlines: [{ label: "Appeal", date: "2027-01-01" }],
     }),
-  );
+  });
   library = await newLibrary();
   await writeUser(library, {
     username: "owner",
@@ -295,7 +311,7 @@ test("deadlines a Document's file holds survive a re-reading, even by a model th
   expect(await documentFile(without)).not.toHaveProperty("deadlines");
 });
 
-test("a PDF goes to the Provider as a file, not as images", async () => {
+test("a PDF goes to the Provider as page images, never as a file", async () => {
   const provider = fakeProvider();
   library = await newLibrary();
   await writeUser(library, {
@@ -304,32 +320,28 @@ test("a PDF goes to the Provider as a file, not as images", async () => {
   });
   const hash = await writeDocument(library, {
     filename: "lease.pdf",
-    content: "%PDF-1.4",
+    content: pdfOf(3),
   });
 
   expect((await writer.run(library, ["enrich", hash])).exitCode).toBe(0);
 
-  expect(provider.requests[0]?.body.messages?.[1]?.content).toContainEqual({
-    type: "file",
-    file: {
-      filename: "lease.pdf",
-      file_data: `data:application/pdf;base64,${base64("%PDF-1.4")}`,
-    },
-  });
+  expect(provider.requests).toHaveLength(2);
+  for (const request of provider.requests) {
+    const images = imagesOf(request);
+    expect(images).toHaveLength(3);
+    for (const url of images) {
+      expect(url).toStartWith("data:image/jpeg;base64,");
+      const bytes = Uint8Array.fromBase64(url.split(",")[1] ?? "");
+      expect(isJpeg(bytes.buffer as ArrayBuffer)).toBe(true);
+    }
+    expect(JSON.stringify(request.body)).not.toContain('"type":"file"');
+  }
 });
 
 test("the CLI says which model it reads with, what each Document was read as, and what it cost", async () => {
-  // A Provider that reports a cost, as OpenRouter does.
-  const costing = fakeProvider(() =>
-    Response.json({
-      choices: [
-        {
-          message: { content: reading({ title: { EN: "Invoice" } }) },
-          finish_reason: "stop",
-        },
-      ],
-      usage: { cost: 0.0042 },
-    }),
+  const answers = reading({ title: { EN: "Invoice" } });
+  const costing = fakeProvider(({ step }) =>
+    completion(answers[step], "stop", step === "understand" ? 0.0042 : 0.001),
   );
   library = await newLibrary();
   await writeUser(library, {
@@ -346,8 +358,8 @@ test("the CLI says which model it reads with, what each Document was read as, an
   expect(run.exitCode).toBe(0);
   expect(run.stdout).toContain(`using gemma at ${costing.baseUrl}`);
   expect(run.stdout).toContain(`enriched   ${hash.slice(0, 12)}  Invoice`);
-  expect(run.stdout).toContain("($0.0042)");
-  expect(run.stdout).toContain("total cost: $0.0042");
+  expect(run.stdout).toContain("($0.0052)");
+  expect(run.stdout).toContain("total cost: $0.0052");
 });
 
 test("the CLI can read with an endpoint and model named for one run, saving neither", async () => {
@@ -430,11 +442,12 @@ test("a Provider's error is reported with its status and what it said, and the D
 });
 
 test("a reading cut off by the model's output ceiling is recorded as truncated", async () => {
-  const provider = fakeProvider(() =>
-    completion(
-      reading({ title: { EN: "Invoice" }, transcription: "Invoice no. 47" }),
-      "length",
-    ),
+  const answers = reading({
+    title: { EN: "Invoice" },
+    transcription: "Invoice no. 47",
+  });
+  const provider = fakeProvider(({ step }) =>
+    completion(answers[step], step === "transcribe" ? "length" : "stop"),
   );
   library = await newLibrary();
   await writeUser(library, {
@@ -451,44 +464,6 @@ test("a reading cut off by the model's output ceiling is recorded as truncated",
   expect(await documentFile(hash)).toMatchObject({
     transcription: { truncated: true, finish_reason: "length" },
   });
-});
-
-test("a re-reading that gives no text fails and leaves the Document's reading whole", async () => {
-  let answer = reading({
-    title: { EN: "Invoice" },
-    transcription: "Invoice no. 4711",
-  });
-  const provider = fakeProvider(() => answer);
-  library = await newLibrary();
-  const { cookie } = await writeUser(library, {
-    username: "owner",
-    provider: { baseUrl: provider.baseUrl, model: "first" },
-  });
-  const hash = await writeDocument(library, {
-    filename: "scan.png",
-    content: "PNGDATA",
-  });
-  zayla = await writer.start(library);
-  expect((await enrich(zayla, cookie, hash)).status).toBe(200);
-
-  answer = reading({ title: { EN: "Something else" } });
-  await fetch(`${zayla.url}/api/provider`, {
-    method: "PUT",
-    headers: { Cookie: cookie, "Content-Type": "application/json" },
-    body: JSON.stringify({ baseUrl: provider.baseUrl, model: "second" }),
-  });
-  const again = await enrich(zayla, cookie, hash);
-
-  expect(again.status).toBe(500);
-  expect(((await again.json()) as { error: string }).error).toContain(
-    "no text",
-  );
-  expect(
-    await Bun.file(join(library, "about", hash, "transcription.txt")).text(),
-  ).toBe("Invoice no. 4711");
-  expect(await listedByReader(cookie)).toMatchObject([
-    { title: "Invoice", readBy: "first" },
-  ]);
 });
 
 /** Choose OpenRouter as the session user's Provider, as Settings does. */
@@ -521,8 +496,11 @@ test("an OpenRouter Provider asks for Zero retention unless its user turned it o
   });
   expect((await enrich(zayla, cookie, hash)).status).toBe(200);
 
-  expect(openRouter.requests[0]?.body.provider).toEqual({ zdr: true });
-  expect(openRouter.requests[1]?.body).not.toHaveProperty("provider");
+  const [first, second, ...rest] = openRouter.requests;
+  for (const kept of [first, second])
+    expect(kept?.body.provider).toEqual({ zdr: true });
+  expect(rest).toHaveLength(2);
+  for (const free of rest) expect(free.body).not.toHaveProperty("provider");
 });
 
 test("a model no Zero retention host will read says so, and isn't sent anywhere else", async () => {
@@ -547,5 +525,6 @@ test("a model no Zero retention host will read says so, and isn't sent anywhere 
   expect(((await res.json()) as { error: string }).error).toContain(
     "no host keeps Zero retention for kept/logs",
   );
-  expect(openRouter.requests).toHaveLength(1);
+  // Once for each step, neither tried again.
+  expect(openRouter.requests).toHaveLength(2);
 });

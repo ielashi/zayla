@@ -9,6 +9,7 @@ import { type Html, type HtmlValue, html, join, setHtml } from "./src/html.ts";
 import { languageList } from "./src/language-list.ts";
 import { languageName, TESTED_LANGUAGES } from "./src/languages.ts";
 import { modelField } from "./src/model-field.ts";
+import { lacks, partToRead, type ReadingPart } from "./src/reading.ts";
 import {
   DESTINATIONS,
   type Destination,
@@ -88,8 +89,11 @@ type State = {
   recent: string[];
   /** The Library's Provider; while there is none, Documents wait to be read. */
   provider: ApiProvider | null;
-  /** Hashes queued to be sent to the Provider, one at a time, by `sendToProvider`. */
-  queued: Set<string>;
+  /**
+   * Hashes queued to be sent to the Provider, one at a time, by
+   * `sendToProvider`, each with the one part to read when it isn't both.
+   */
+  queued: Map<string, ReadingPart | undefined>;
 };
 
 /**
@@ -118,7 +122,7 @@ const state: State = {
   errored: new Set(),
   recent: [],
   provider: null,
-  queued: new Set(),
+  queued: new Map(),
 };
 
 // Compact party label for cards: organization if present, else the person.
@@ -584,21 +588,28 @@ function renderPeople() {
   );
 }
 
+/** Whether a Document is being read, or about to be. */
+const isBusy = (d: ApiDocument) =>
+  state.enriching.has(d.hash) || state.queued.has(d.hash);
+
+/**
+ * A Document whose text was read but whose details couldn't be. It failed, but
+ * there is something to open, so its retry is in its panel.
+ */
+const lacksDetails = (d: ApiDocument) => lacks(d) === "details" && !isBusy(d);
+
 /**
  * A Document filed but not yet read, and neither queued, being read nor failed:
  * it waits, for a Provider to be chosen or for the owner to send it. Not a
  * failure.
  */
 const isWaiting = (d: ApiDocument) =>
-  d.status !== "enriched" &&
-  !state.queued.has(d.hash) &&
-  !state.enriching.has(d.hash) &&
-  !state.errored.has(d.hash);
+  lacks(d) === "everything" && !isBusy(d) && !state.errored.has(d.hash);
 
 /**
  * One Document's card, wherever Documents are shown: the gallery and an entity's
  * page draw the same card from the same record, so a Document is recognized by
- * its thumbnail in one place exactly as in the other — and a failed Enrichment
+ * its thumbnail in one place exactly as in the other — and a failed reading
  * offers its retry on both, as a waiting one offers the way to have it read.
  */
 /** A snippet as HTML, its marked passages wrapped in <mark>. */
@@ -621,17 +632,18 @@ function documentCard(d: ApiDocument): HTMLButtonElement {
   const card = document.createElement("button");
   const enriching = state.enriching.has(d.hash);
   const errored = state.errored.has(d.hash);
+  const detailsFailed = lacksDetails(d);
   const queued = state.queued.has(d.hash);
   const waiting = isWaiting(d);
   card.dataset.hash = d.hash;
-  card.className = `card${enriching ? " enriching" : ""}${errored ? " errored" : ""}${waiting ? " waiting" : ""}`;
+  card.className = `card${enriching ? " enriching" : ""}${errored || detailsFailed ? " errored" : ""}${waiting ? " waiting" : ""}`;
   const who = [partyLabel(d.sender), partyLabel(d.receiver)]
     .filter(Boolean)
     .join(" → ");
   const overlay = enriching
     ? html`<div class="working"><div class="spinner"></div>Processing…</div>`
-    : errored
-      ? html`<div class="working err"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg><span>Processing failed<br><span class="retry-hint">click to retry</span></span></div>`
+    : errored || detailsFailed
+      ? html`<div class="working err"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg><span>Processing failed<br><span class="retry-hint">${errored ? "click to retry" : "open to retry"}</span></span></div>`
       : queued
         ? html`<div class="working wait">Queued to be processed</div>`
         : waiting &&
@@ -1139,6 +1151,14 @@ function openDoc(d: ApiDocument) {
   el("panel").querySelector<HTMLButtonElement>(".p-close")?.focus();
 }
 
+/** How far a Document has been read, by what it lacks. */
+const STATUS_WORDS: Record<ReturnType<typeof lacks>, string> = {
+  nothing: "Processed",
+  text: "Processed, except its text",
+  details: "Processed, except its details",
+  everything: "Waiting to be processed",
+};
+
 /** What the panel says about a Document: drawn on opening, and again when it is read. */
 function drawPanel(d: ApiDocument) {
   const panel = el("panel");
@@ -1176,7 +1196,7 @@ function drawPanel(d: ApiDocument) {
         <dt>Format</dt><dd>${d.mime}</dd>
         <dt>Size</dt><dd class="mono">${fmtSize(d.bytes)}</dd>
         <dt>Added</dt><dd>${formatDate(d.addedAt)}</dd>
-        <dt>Status</dt><dd>${d.status === "enriched" ? "Processed" : "Waiting to be processed"}</dd>
+        <dt>Status</dt><dd>${STATUS_WORDS[lacks(d)]}</dd>
       </dl>
       <div class="p-file">${d.filename} · ${d.hash.slice(0, 16)}…</div>
     </div>
@@ -1346,18 +1366,39 @@ function redrawPanel(hash: string) {
 /** The Process action's icon, turning while its Document is read. */
 const PROCESS_ICON = html`<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>`;
 
+/** What it means for a Document to be without one half of its reading. */
+const PART_NOTES: Record<ReadingPart, string> = {
+  text: "This document's text hasn't been read, so it can't be searched yet.",
+  details:
+    "This document's details couldn't be read. It can still be found by its text.",
+};
+
+/** What processing a Document again replaces, naming the models that made it. */
+function replacedResult(d: ApiDocument): Html {
+  const from = (what: string, model: string | null | undefined) =>
+    model
+      ? html`${what} from <strong>${model}</strong>`
+      : html`current ${what}`;
+  const text = d.transcription?.readBy;
+  if (lacks(d) === "details") return from("text", text);
+  return html`${from("result", d.readBy)}${text && text !== d.readBy && html` and the ${from("text", text)}`}`;
+}
+
 // What can be done with the open Document, along the foot of the panel. What
 // can't be undone asks first, in the same place. A Document waiting to be read
 // goes straight to the Provider; one already read asks, since the reading it
-// has can't be made again.
+// has can't be made again. Reading the half one lacks replaces nothing, so it
+// doesn't ask either.
 function renderActions(d: ApiDocument) {
   const bar = el("p-bar");
-  const busy = state.enriching.has(d.hash) || state.queued.has(d.hash);
-  const again = d.status === "enriched";
+  const busy = isBusy(d);
+  const again = lacks(d) !== "everything";
+  const part = partToRead(d);
   const label = again ? "Process again" : "Process";
   setHtml(
     bar,
     html`
+    ${!busy && part && html`<p class="proc-note">${PART_NOTES[part]}${state.provider && html` <button type="button" class="retry-part">Try again</button>`}</p>`}
     ${!busy && !state.provider && html`<p class="proc-note">No provider chosen. <button type="button" class="settings-link">Choose a provider</button></p>`}
     <div class="p-actions">
       <a class="open" href="/api/documents/${d.hash}/original" target="_blank" rel="noopener">
@@ -1377,6 +1418,8 @@ function renderActions(d: ApiDocument) {
       closeDoc();
       openSettings("provider");
     };
+  const retry = bar.querySelector<HTMLButtonElement>(".retry-part");
+  if (retry) retry.onclick = () => processDoc(d, part);
   const process = bar.querySelector<HTMLButtonElement>(".proc-btn");
   if (process) {
     process.disabled = busy || !state.provider;
@@ -1390,7 +1433,7 @@ function renderProcessAsk(d: ApiDocument) {
   setHtml(
     bar,
     html`
-    <p class="p-ask">Process again with <strong>${state.provider?.model}</strong>? This replaces the ${d.readBy ? html`result from <strong>${d.readBy}</strong>` : "current result"} and can't be undone.${d.dateSetByOwner && html` The date you set (${d.date ? formatDate(d.date) : "no date"}) will be kept.`}</p>
+    <p class="p-ask">Process again with <strong>${state.provider?.model}</strong>? This replaces the ${replacedResult(d)} and can't be undone.${d.dateSetByOwner && html` The date you set (${d.date ? formatDate(d.date) : "no date"}) will be kept.`}</p>
     <div class="p-actions">
       <button class="proc-btn confirm" type="button">${PROCESS_ICON}Process again</button>
       <button class="proc-btn" type="button">Cancel</button>
@@ -1407,8 +1450,8 @@ function renderProcessAsk(d: ApiDocument) {
     confirm.focus();
   }
 }
-function processDoc(d: ApiDocument) {
-  sendToProvider([d.hash]);
+function processDoc(d: ApiDocument, only?: ReadingPart) {
+  sendToProvider([d.hash], only);
   renderActions(d);
 }
 
@@ -1725,19 +1768,24 @@ function toast(msg: string, isErr = false) {
   );
 }
 
-// Enrich one document (vision call). The card shows a spinner while in flight
-// and an error/retry state on failure.
-async function enrichDoc(hash: string) {
+// Have one document read, or only one half of it. The card shows a spinner
+// while in flight and an error/retry state on failure.
+async function enrichDoc(hash: string, only?: ReadingPart) {
   state.errored.delete(hash);
   state.enriching.add(hash);
   render();
   redrawActions(hash);
   try {
-    const res = await fetch(`/api/documents/${hash}/enrich`, {
-      method: "POST",
-    });
-    const body = (await res.json().catch(() => ({}))) as ApiDocument & {
+    const res = await fetch(
+      `/api/documents/${hash}/enrich${only ? `?only=${only}` : ""}`,
+      { method: "POST" },
+    );
+    const { problem, ...body } = (await res
+      .json()
+      .catch(() => ({}))) as ApiDocument & {
       error?: string;
+      /** What couldn't be read, when the rest was. */
+      problem?: string;
       noProvider?: boolean;
     };
     // Cleared since this page last asked: the Document waits, it did not fail.
@@ -1754,16 +1802,17 @@ async function enrichDoc(hash: string) {
     if (!res.ok || body.error)
       throw new Error(body.error || `HTTP ${res.status}`);
     upsertDoc(body);
+    if (problem) toast(`Only partly processed: ${problem}`, true);
     // What it can be found by has changed with it.
     refreshSearch();
     // The reading just recorded this Document's Appearances, so who the Library
     // involves has changed: the lists and the shortcuts are now out of date.
     await reloadBrowse();
   } catch (err) {
-    // A Document already read keeps its reading, so its card has nothing to
-    // retry: only one with no reading has failed.
+    // A Document keeps what was already read of it, and says what it lacks:
+    // only one with nothing read has failed as a whole.
     const doc = state.docs.find((d) => d.hash === hash);
-    if (doc?.status !== "enriched") state.errored.add(hash);
+    if (!doc || lacks(doc) === "everything") state.errored.add(hash);
     toast(`Couldn't process: ${(err as Error).message}`, true);
   } finally {
     state.enriching.delete(hash);
@@ -1791,7 +1840,7 @@ async function uploadFiles(fileList: FileList | null) {
     return;
   }
 
-  const toEnrich: string[] = [];
+  const toEnrich: ImportItem[] = [];
   let dupes = 0;
   for (const item of imported) {
     if (item.error) {
@@ -1801,7 +1850,7 @@ async function uploadFiles(fileList: FileList | null) {
     if (item.deduped) dupes++;
     upsertDoc(item);
     if (!state.recent.includes(item.hash)) state.recent.unshift(item.hash);
-    if (item.status !== "enriched") toEnrich.push(item.hash);
+    if (item.status !== "enriched") toEnrich.push(item);
   }
   if (dupes) toast(`${dupes} already in your library`);
   state.loaded = true;
@@ -1810,7 +1859,8 @@ async function uploadFiles(fileList: FileList | null) {
   refreshSearch();
 
   // With no Provider, what was filed waits to be read; nothing is sent.
-  if (state.provider) sendToProvider(toEnrich);
+  if (state.provider)
+    for (const item of toEnrich) sendToProvider([item.hash], partToRead(item));
 }
 
 /**
@@ -1823,21 +1873,24 @@ const readWaiting = () => sendToProvider(waitingDocs().map((d) => d.hash));
 let sending = false;
 
 /**
- * Queue Documents to be read, and read the queue one at a time — sequential is
- * gentle on the API. Uploads, "Process them now" and the panel's Process share
- * the one queue, so a Document is never sent twice however they overlap. If the
- * Provider is cleared meanwhile, what is left goes back to waiting.
+ * Queue Documents to be read, or `only` one half of them, and read the queue
+ * one at a time — sequential is gentle on the API. Uploads, "Process them now"
+ * and the panel's Process share the one queue, so a Document is never sent
+ * twice however they overlap. If the Provider is cleared meanwhile, what is
+ * left goes back to waiting.
  */
-async function sendToProvider(hashes: string[]) {
-  for (const h of hashes) if (!state.enriching.has(h)) state.queued.add(h);
+async function sendToProvider(hashes: string[], only?: ReadingPart) {
+  for (const h of hashes)
+    if (!state.enriching.has(h) && !state.queued.has(h))
+      state.queued.set(h, only);
   render();
   if (sending) return;
   sending = true;
   try {
-    for (const hash of state.queued) {
+    for (const [hash, part] of state.queued) {
       if (!state.provider) break;
       state.queued.delete(hash);
-      await enrichDoc(hash);
+      await enrichDoc(hash, part);
     }
   } finally {
     const stranded = openHash && state.queued.has(openHash) ? openHash : null;

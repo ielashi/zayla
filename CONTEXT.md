@@ -16,11 +16,11 @@ retention, keeps its capital.
 
 **Library**:
 One person's whole collection: every Document they've kept, together with what
-Zayla has worked out about them. Searching and sorting read what Zayla
-worked out; they never open the Originals. Searching reads each Document's
-Transcription along with the rest of its Enrichment, so it finds the words the
-model read rather than the words on the page: a misread word, or one past where
-an incomplete Transcription stops, cannot be found.
+Zayla has worked out about them. Searching and sorting read what Zayla worked
+out; they never open the Originals. Searching reads each Document's
+Transcription along with its Enrichment, so it finds the words the model read
+rather than the words on the page: a misread word, or one past where an
+incomplete Transcription stops, cannot be found.
 _Avoid_: Vault, archive, collection, catalog
 
 **Document**:
@@ -42,14 +42,25 @@ again from the same Original always gives the same result, so it is never the
 only copy of anything and may be deleted to reclaim space at any time.
 _Avoid_: Cache, preview, rendition
 
+**Reading**:
+One pass of a model over a Document, which makes both its Enrichment and its
+Transcription. It is two independent steps, one for each, both looking at the
+Document's pages: either can fail, be tried again and be kept without the
+other. A Document may therefore have one and still lack the other. The
+interface calls the two its "details" and its "text".
+_Avoid_: Processing, pass, extraction, scan
+
 **Enrichment**:
-What a model read out of a Document — its title, date, sender, keywords,
-summary and Transcription. Unlike a Derived artifact, an Enrichment
+The details a model read out of a Document — its title, date, sender,
+receiver, people, languages, keywords and summary. What the Document says word
+for word is its Transcription, which is a sibling of the Enrichment and not
+part of it. A Document is Enriched once it has these details, whether or not
+it has a Transcription. Unlike a Derived artifact, an Enrichment
 cannot be computed again: a different model, or the same model on a different
 day, produces a different reading. The one you have was made once and is gone
 if deleted, so every Enrichment records which model produced it, the address
 the Document was sent to for reading, and when.
-_Avoid_: Extraction, analysis, OCR, metadata
+_Avoid_: Extraction, analysis, OCR, metadata, reading
 
 **Owner's date**:
 The date a Document's owner gave it by hand, when the date its Enrichment read
@@ -61,10 +72,10 @@ The interface says the date was "set by you".
 _Avoid_: Override, correction, manual date
 
 **Provider**:
-The model, at an address, that a user's Documents are sent to for Enrichment.
+The model, at an address, that a user's Documents are sent to for reading.
 Each user has at most one, chosen by themselves; until one is chosen, their
 Documents are filed but wait to be read. Changing the Provider never re-reads
-anything: Documents already Enriched keep the reading they have, and say which
+anything: Documents already read keep the reading they have, and say which
 model made it. A Provider is either OpenRouter, at its one fixed address, or
 Custom, at any other address the user gives; OpenRouter is reached only by
 choosing it, never by typing its address as a Custom one.
@@ -103,10 +114,13 @@ The interface calls them "languages", and the first one "main".
 _Avoid_: Locale, display language, UI language, target language
 
 **Transcription**:
-What a Document said, word for word, as read back by a model. A Transcription is
-an Enrichment, not a Derived artifact: it is a best-effort reading rather than a
-copy, so the Original remains the authority on what the Document says. A
-Transcription may be incomplete, and says so when it is.
+What a Document said, word for word, as read back by a model. Like an
+Enrichment, and unlike a Derived artifact, it cannot be computed again and
+records which model made it, the address the Document was sent to, and when. It
+is a best-effort reading rather than a copy, so the Original remains the
+authority on what the Document says. A Transcription may be incomplete, and
+says so when it is. A Document without words has an empty Transcription, which
+is different from having none yet.
 _Avoid_: Original text, full text, extraction, OCR, transcript
 
 ### Who the Documents are about
@@ -183,14 +197,17 @@ The interface says "add".
 _Avoid_: Upload, ingest, add
 
 **Re-Enrich**:
-Deliberately replacing a Document's Enrichment with a new reading, made by the
-Provider of the user who asked and in their reading languages. The reading it
-replaces is gone, so it is confirmed first, naming the model that made it. A
-reading that fails, or that brings back no Transcription where the Document had
-one, replaces nothing. An Owner's date is not part of the reading, so it stays,
-and the confirmation says so. The interface calls Enriching "processing", and
-Re-Enriching "processing again"; those are its words for people, not other
-concepts.
+Deliberately replacing a Document's Enrichment and Transcription with a new
+reading, made by the Provider of the user who asked and in their reading
+languages. What it replaces is gone, so it is confirmed first, naming the model
+that made it. Each half is replaced on its own: one that can't be read this
+time replaces nothing and leaves that half as it was, even when the other is
+replaced, so the two may come from different models. A text missing some pages
+never replaces one that is there. Reading only the half a Document lacks
+replaces nothing, so it isn't confirmed. An Owner's date is not part of the
+reading, so it stays, and the confirmation says so. The interface calls
+Enriching "processing", and Re-Enriching "processing again"; those are its
+words for people, not other concepts.
 _Avoid_: Refresh, redo, retry, reprocess
 
 **Connection**:
@@ -204,11 +221,11 @@ _Avoid_: Integration, client, token, app
 
 **Delete**:
 Permanently removing a Document — its place in the Library, its Original, its
-Derived artifacts, its Enrichment and its Appearances, all at once. Zayla
-has no trash and no undo: Delete means the Document is gone, and re-adding the
-same file later produces a fresh Document with no Enrichment. A reading still
-under way when a Document is Deleted is discarded when it arrives; it neither
-brings the Document back nor teaches the Library any names. What survives is
-the naming: a Person or Organization keeps its Name variants even once the last
-Document naming it is gone.
+Derived artifacts, its Enrichment, its Transcription and its Appearances, all
+at once. Zayla has no trash and no undo: Delete means the Document is gone, and
+re-adding the same file later produces a fresh Document with no Enrichment. A
+reading still under way when a Document is Deleted is discarded when it
+arrives; it neither brings the Document back nor teaches the Library any names.
+What survives is the naming: a Person or Organization keeps its Name variants
+even once the last Document naming it is gone.
 _Avoid_: Remove, archive, trash, hide

@@ -439,7 +439,8 @@
 .waiting-notice {
   margin-bottom: 16px;
 }
-.settings-link {
+.settings-link,
+.retry-part {
   font: inherit;
   color: var(--accent);
   background: none;
@@ -687,6 +688,7 @@
   .waiting-notice button,
   .prov-waiting button,
   .settings-link,
+  .retry-part,
   .settings-close,
   .lang-btn
 ):focus-visible {
