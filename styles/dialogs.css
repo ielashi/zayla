@@ -468,15 +468,19 @@
   inset: 0;
   z-index: 100;
   display: none;
-  align-items: center;
-  justify-content: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--ground);
   padding: 24px;
 }
 .gate.on {
   display: flex;
 }
+/* Centred by its margins, which never go negative: a card taller than the
+   screen starts at the top and scrolls, where centring the flex line would
+   push its top out of reach. */
 .gate-card {
+  margin: auto;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 16px;
