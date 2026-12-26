@@ -54,7 +54,9 @@ for (const form of FORMS) {
 
     modelField(doc, form).fill("openrouter", "");
 
-    expect(input(doc, `${form}-model`).value).toBe("google/gemini-3.6-flash");
+    expect(input(doc, `${form}-model`).value).toBe(
+      "google/gemini-3.5-flash-lite",
+    );
   });
 
   test(`${form}: a saved model is shown instead of the Recommended model`, async () => {
@@ -82,7 +84,9 @@ for (const form of FORMS) {
     expect(input(doc, `${form}-model`).value).toBe("");
 
     field.switchKind("openrouter");
-    expect(input(doc, `${form}-model`).value).toBe("google/gemini-3.6-flash");
+    expect(input(doc, `${form}-model`).value).toBe(
+      "google/gemini-3.5-flash-lite",
+    );
   });
 
   test(`${form}: switching leaves a typed model alone`, async () => {
@@ -108,7 +112,7 @@ for (const form of FORMS) {
 
     field.fill("openrouter", "qwen/qwen3-vl");
     expect(note.hidden).toBe(false);
-    expect(note.textContent).toContain("google/gemini-3.6-flash");
+    expect(note.textContent).toContain("google/gemini-3.5-flash-lite");
 
     field.switchKind("custom");
     expect(note.hidden).toBe(true);
@@ -119,12 +123,12 @@ for (const form of FORMS) {
 
     modelField(doc, form).offer([
       "a/first",
-      "google/gemini-3.6-flash",
+      "google/gemini-3.5-flash-lite",
       "z/last",
     ]);
 
     expect(offers(doc, form)).toEqual([
-      ["google/gemini-3.6-flash", "Recommended"],
+      ["google/gemini-3.5-flash-lite", "Recommended"],
       ["a/first", null],
       ["z/last", null],
     ]);
@@ -154,11 +158,11 @@ for (const form of FORMS) {
     const field = modelField(doc, form);
     field.fill("custom", "");
 
-    field.offer(["a/first", "google/gemini-3.6-flash"]);
+    field.offer(["a/first", "google/gemini-3.5-flash-lite"]);
 
     expect(offers(doc, form)).toEqual([
       ["a/first", null],
-      ["google/gemini-3.6-flash", null],
+      ["google/gemini-3.5-flash-lite", null],
     ]);
   });
 
@@ -167,7 +171,7 @@ for (const form of FORMS) {
     modelField(doc, form).fill("openrouter", "");
 
     expect(doc.querySelector(`#${form}-recommended`)?.textContent?.trim()).toBe(
-      "Recommended: google/gemini-3.6-flash",
+      "Recommended: google/gemini-3.5-flash-lite",
     );
     expect(doc.querySelector(`#${form}-recommended button`)).toBeNull();
   });
@@ -177,9 +181,11 @@ for (const form of FORMS) {
     const field = modelField(doc, form);
     field.fill("openrouter", "");
 
-    field.offer(["a/first", "google/gemini-3.6-flash"]);
+    field.offer(["a/first", "google/gemini-3.5-flash-lite"]);
 
-    expect(input(doc, `${form}-model`).value).toBe("google/gemini-3.6-flash");
+    expect(input(doc, `${form}-model`).value).toBe(
+      "google/gemini-3.5-flash-lite",
+    );
     expect(offers(doc, form).length).toBe(2);
     expect(listOpen(doc, form)).toBe(true);
   });
