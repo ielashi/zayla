@@ -31,6 +31,9 @@ standalone binaries on GitHub Releases.
   first 10 pages. The text comes from all of them, 10 at a time, so a long
   Document no longer has to fit in one answer. A PDF whose pages can't be drawn
   fails and says so, rather than being sent without them.
+- **More OpenRouter models to choose from.** Settings now offers every model
+  that reads images and answers in text, including those that don't take PDF
+  files.
 - **Processing a Document again replaces each half on its own.** If only the
   details or only the text can be read this time, the other stays as it was,
   and each records the model that made it. New text that is missing some pages

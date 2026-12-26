@@ -441,8 +441,8 @@ test("an address that cannot list its models says so, rather than offering none"
 /**
  * A stand-in for OpenRouter, served at `/api/v1` as OpenRouter is: it offers
  * these models, of which only some have a host that keeps nothing, listed once
- * per host as OpenRouter lists them. A model reads images and PDFs and answers
- * in text unless `architectures` says otherwise. Its Zero retention list can
+ * per host as OpenRouter lists them. A model reads images and answers in text
+ * unless `architectures` says otherwise. Its Zero retention list can
  * be made to fail.
  */
 function startFakeOpenRouter(
@@ -513,18 +513,18 @@ test("OpenRouter's models are those with a Zero retention host, unless it is tur
   });
 });
 
-test("OpenRouter's models are only those that read images and PDFs themselves and answer in text", async () => {
+test("OpenRouter's models are only those that read images and answer in text", async () => {
   const offered = [
     "reads/all",
     "reads/all:batch",
-    "needs/ocr",
+    "images/only",
     "text/only",
     "no/images",
     "draws/too",
     "says/nothing",
   ];
   openRouter = startFakeOpenRouter(offered, offered, {
-    "needs/ocr": {
+    "images/only": {
       input_modalities: ["text", "image"],
       output_modalities: ["text"],
     },
@@ -541,9 +541,11 @@ test("OpenRouter's models are only those that read images and PDFs themselves an
   });
   const list = await startAtOpenRouter(openRouter.url);
 
-  expect(await (await list()).json()).toEqual({ models: ["reads/all"] });
+  expect(await (await list()).json()).toEqual({
+    models: ["images/only", "reads/all"],
+  });
   expect(await (await list({ zeroRetention: false })).json()).toEqual({
-    models: ["reads/all"],
+    models: ["images/only", "reads/all"],
   });
 });
 
