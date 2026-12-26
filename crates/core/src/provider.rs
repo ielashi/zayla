@@ -186,8 +186,9 @@ pub fn list_open_router_models(
 }
 
 /// Whether an entry of OpenRouter's `GET /models` reads a Document and answers
-/// in words. Images and PDFs must both be its own input, as OpenRouter sends a
-/// PDF for a model without `file` through OCR elsewhere first; a `:batch`
+/// in words. It must take images, which is how every Document is sent. It must
+/// take PDFs too, which predates sending their pages as images and only keeps
+/// the list to models made for reading documents; a `:batch`
 /// model is for its batch API, not a request that waits on its answer.
 fn reads_documents(entry: &Value) -> bool {
     let Some(id) = entry.get("id").and_then(Value::as_str) else {

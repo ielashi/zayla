@@ -73,6 +73,7 @@ export type ApiDocument = {
   sender: { organization: string; person: string } | null;
   receiver: { organization: string; person: string } | null;
   readBy: string | null;
+  transcription: { readBy: string | null } | null;
   pages: number | null;
 };
 

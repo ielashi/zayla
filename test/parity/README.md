@@ -55,7 +55,7 @@ helpers each live in their own module:
 |---|---|
 | `backend.ts` | `writer` and `reader`: `start(library, { zaylaUrl, openRouterUrl })` a server (whose `output()` is what it has printed), `run(library, args, { input })` the CLI. `signIn` with a password. |
 | `library.ts` | The Library fixture writer: `newLibrary`, `writeDocument`, `writeNaming`, `writeUser` (which writes a session and returns its `cookie`, plus passkeys and a Provider). |
-| `provider.ts` | `startFakeProvider`, an OpenAI-compatible `/v1/chat/completions` and `/v1/models`, recording requests; `reading(…)` builds a model's answer. |
+| `provider.ts` | `startFakeProvider`, an OpenAI-compatible `/v1/chat/completions` and `/v1/models`, recording requests and which `step` of a reading each asks for; `reading(…)` builds a model's answer to both. |
 | `passkey.ts` | `PasskeyDevice`, a software authenticator (`register`, `assert`, `stored`; `backedUp` or not, `verifiesUser` or not), and `signInWithPasskey`. |
 | `agent.ts` | `connectedAgent`, an MCP client connected through the whole OAuth flow. |
 | `cleanup.ts` | `putAwayAfterEach(() => [agent, zayla, provider, library])`: after each test, stop what it started and remove the folders it wrote. |

@@ -182,7 +182,10 @@ test("a Document is read in the Reading languages of the user who asked, named i
   });
 
   expect(res.status).toBe(200);
-  const system = String(provider.requests[0]?.body.messages?.[0]?.content);
+  const system = String(
+    provider.requests.find((r) => r.step === "understand")?.body.messages?.[0]
+      ?.content,
+  );
   expect(system).toContain("German");
   expect(system).toContain("Arabic");
   expect(await res.json()).toMatchObject({

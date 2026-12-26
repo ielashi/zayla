@@ -61,10 +61,10 @@ fn octet_stream() -> String {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum Status {
-    /// Filed, waiting to be read.
+    /// Filed, its details waiting to be read. It may have a Transcription.
     #[default]
     Imported,
-    /// Read by a model: it has an Enrichment.
+    /// It has an Enrichment, whether or not it has a Transcription.
     Enriched,
     /// Flagged for a vision pass before reading went vision-only; waiting to
     /// be read, like [`Status::Imported`].

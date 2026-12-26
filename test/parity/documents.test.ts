@@ -65,6 +65,7 @@ test("a Document's details carry its catalog fields and everything its Enrichmen
     sender: { organization: "Hausverwaltung Müller", person: "Hans Müller" },
     receiver: { organization: "", person: "Jane Doe" },
     readBy: "vision-model-1",
+    transcription: null,
     pages: 2,
   });
 });
@@ -98,6 +99,7 @@ test("a Document still waiting to be read has its catalog fields and nothing inv
       sender: null,
       receiver: null,
       readBy: null,
+      transcription: null,
       pages: 1,
     },
   ]);

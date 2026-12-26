@@ -1,7 +1,7 @@
 //! `/api/documents` and what hangs off a Document: the gallery's list, and a
 //! Document's Original, thumbnail, pages and Transcription.
 
-use std::path::PathBuf;
+use std::path::{Path as FsPath, PathBuf};
 
 use axum::Router;
 use axum::extract::{Path, State};
@@ -10,10 +10,12 @@ use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{any, get};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
+use serde_json::Value;
+use zayla_core::documents::has_transcription;
 use zayla_core::files;
 use zayla_core::files::document::Party;
 use zayla_core::library::Document;
-use zayla_core::render::{self, page_count};
+use zayla_core::render::{self, Renderer, page_count};
 
 use crate::session::SignedIn;
 use crate::{AppState, not_found};
@@ -52,12 +54,22 @@ pub struct ApiDocument {
     pub sender: Option<Party>,
     pub receiver: Option<Party>,
     pub read_by: Option<String>,
+    pub transcription: Option<ApiTranscription>,
     pub pages: Option<u32>,
 }
 
+/// That a Document has a Transcription, and which model made it, when that
+/// is recorded.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiTranscription {
+    pub read_by: Option<String>,
+}
+
 impl ApiDocument {
-    /// `d` as a user reading in `languages` is shown it, with `pages` pages.
-    pub fn new(d: &Document, languages: &[String], pages: Option<u32>) -> Self {
+    /// `d`, of the Library at `root`, as a user reading in `languages` is
+    /// shown it. It looks at files, and may have `renderer` count its pages.
+    pub fn new(root: &FsPath, d: &Document, languages: &[String], renderer: &dyn Renderer) -> Self {
         let shown = d.shown_text(languages);
         let f = &d.file;
         ApiDocument {
@@ -79,9 +91,24 @@ impl ApiDocument {
             sender: f.sender.clone(),
             receiver: f.receiver.clone(),
             read_by: d.read_by().map(str::to_owned),
-            pages,
+            transcription: has_transcription(root, &d.hash).then(|| ApiTranscription {
+                read_by: f.transcription.as_ref().map(|t| t.model.clone()),
+            }),
+            pages: page_count(root, d, renderer),
         }
     }
+}
+
+/// `d` as the gallery gets it, looked up off the async runtime.
+pub async fn api_document(state: &AppState, d: Document, languages: Vec<String>) -> Value {
+    let root = state.library().root().to_owned();
+    let renderer = state.renderer.clone();
+    tokio::task::spawn_blocking(move || {
+        serde_json::to_value(ApiDocument::new(&root, &d, &languages, renderer.as_ref()))
+            .unwrap_or(Value::Null)
+    })
+    .await
+    .unwrap_or(Value::Null)
 }
 
 /// Every Document, the latest filed first, in the user's Reading languages.
@@ -96,7 +123,7 @@ async fn list(State(state): State<AppState>, SignedIn(user): SignedIn) -> Respon
     let listed = tokio::task::spawn_blocking(move || {
         documents
             .iter()
-            .map(|d| ApiDocument::new(d, &languages, page_count(&root, d, renderer.as_ref())))
+            .map(|d| ApiDocument::new(&root, d, &languages, renderer.as_ref()))
             .collect::<Vec<_>>()
     })
     .await;
@@ -229,7 +256,8 @@ fn page_number(text: &str) -> Option<u32> {
     text.parse().ok()
 }
 
-/// A Document's Transcription, exactly as written; nothing when it has none.
+/// A Document's Transcription, exactly as written: empty for a Document
+/// without words, and nothing when it has none.
 async fn transcription(
     State(state): State<AppState>,
     _: SignedIn,
@@ -246,7 +274,7 @@ async fn transcription(
 }
 
 /// A drawing, as a JPEG.
-async fn jpeg_response(path: &std::path::Path) -> Response {
+async fn jpeg_response(path: &FsPath) -> Response {
     match tokio::fs::read(path).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response(),
         Err(_) => not_found(),
@@ -257,7 +285,7 @@ async fn jpeg_response(path: &std::path::Path) -> Response {
 /// from the origin the owner is signed in to, so anything that doesn't open in
 /// place is downloaded and sandboxed. A PDF gets no sandbox, which would keep
 /// it from the browser's viewer.
-async fn original_response(path: &std::path::Path, mime: &str, filename: &str) -> Response {
+async fn original_response(path: &FsPath, mime: &str, filename: &str) -> Response {
     let Ok(bytes) = tokio::fs::read(path).await else {
         return not_found();
     };
