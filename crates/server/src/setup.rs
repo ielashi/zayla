@@ -125,9 +125,10 @@ async fn finish(State(state): State<AppState>, headers: HeaderMap, body: Bytes) 
         Ok(provider) => provider,
         Err(why) => return error(StatusCode::BAD_REQUEST, why),
     };
-    let Ok(password_hash) = tokio::task::spawn_blocking(move || password::hash(&typed)).await
-    else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    let hashed = state.password_limits.run(move || password::hash(&typed));
+    let password_hash = match hashed.await {
+        Ok(hash) => hash,
+        Err(not_done) => return not_done.into_response(),
     };
     let choices = SetupChoices {
         password_hash,

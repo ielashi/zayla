@@ -104,7 +104,7 @@ fn with_cookies(cookies: &[String], value: Value) -> Response {
     response
 }
 
-fn internal(e: impl std::fmt::Display) -> Response {
+pub(crate) fn internal(e: impl std::fmt::Display) -> Response {
     eprintln!("{e}");
     (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
 }
@@ -273,7 +273,8 @@ fn string_field(body: &Value, name: &str) -> Option<String> {
 
 /// Sign in with a password alone: no username while the Library has one
 /// user. A wrong one is refused the same way whether or not anyone has a
-/// password, so the answer says nothing about the account.
+/// password, so the answer says nothing about the account. Too many at once,
+/// or in a row, are held back by [`crate::password_limits`].
 async fn password_login(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -285,10 +286,13 @@ async fn password_login(
         return wrong();
     };
     let hashes = password::hashes(&state.library());
-    let whose = tokio::task::spawn_blocking(move || password::whose(&typed, &hashes))
-        .await
-        .ok()
-        .flatten();
+    let checked = state
+        .password_limits
+        .sign_in(move || password::whose(&typed, &hashes));
+    let whose = match checked.await {
+        Ok(whose) => whose,
+        Err(not_done) => return not_done.into_response(),
+    };
     let user = whose.and_then(|id| state.library().user(&id).cloned());
     match user {
         Some(user) => signed_in_as(&state, &headers, &user, &[]),
@@ -314,19 +318,18 @@ async fn choose_password(
     };
     let current = string_field(&body, "currentPassword");
     let held = user.file.password_hash.clone();
-    let hashed = tokio::task::spawn_blocking(move || {
+    let hashed = state.password_limits.run(move || {
         let allowed = match (held, current) {
             (None, _) => true,
             (Some(hash), Some(current)) => password::verify(&current, &hash),
             (Some(_), None) => false,
         };
         allowed.then(|| password::hash(&next))
-    })
-    .await;
-    let hash = match hashed {
+    });
+    let hash = match hashed.await {
         Ok(Some(hash)) => hash,
         Ok(None) => return error(StatusCode::FORBIDDEN, "the current password is wrong"),
-        Err(e) => return internal(e),
+        Err(not_done) => return not_done.into_response(),
     };
     if let Err(e) = state.library().store_password_hash(&user.id, hash) {
         return internal(e);

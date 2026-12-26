@@ -83,6 +83,11 @@ standalone binaries on GitHub Releases.
   names the page.
 - **"Same as…" opens with nobody chosen**, so saving can't merge someone with
   whoever happened to be first in the list.
+- **Password sign-in can no longer use up the server's memory.** Zayla checks
+  at most two passwords at a time and asks you to try again in a few seconds
+  when too many are waiting. After five wrong passwords in a row, each further
+  try waits up to two seconds, until the right one is typed. There is no
+  lockout, and passkeys and browsers already signed in are unaffected.
 
 ## [0.5.0] - 2026-12-20
 
