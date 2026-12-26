@@ -41,11 +41,19 @@ export const MAX_READING_LANGUAGES = 4;
 /** What a user reads in until they choose: the Library's language before there was a choice. */
 export const DEFAULT_READING_LANGUAGES: readonly string[] = ["EN"];
 
-const names = new Intl.DisplayNames(["en"], { type: "language" });
+const names = new Intl.DisplayNames(["en"], {
+  type: "language",
+  fallback: "none",
+});
 
 /** A language's English name ("DE" → "German"); the code itself when it has none. */
-export const languageName = (code: string): string =>
-  names.of(code.toLowerCase()) ?? code;
+export function languageName(code: string): string {
+  try {
+    return names.of(code.toLowerCase()) ?? code;
+  } catch {
+    return code; // not even shaped like a code, as a reading may have it
+  }
+}
 
 /**
  * A list of Reading languages as asked for, or why it is not one: 1 to 4

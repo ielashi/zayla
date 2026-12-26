@@ -231,9 +231,21 @@ fn listing_at(base_url: &str, path: &str, api_key: Option<&str>) -> Result<Vec<V
     }
 }
 
-/// Why an address couldn't be reached at all.
+/// Why an address gave no answer, in words for the owner. The error itself,
+/// with what caused it, goes to the log.
 pub(crate) fn unreachable(base_url: &str, e: &reqwest::Error) -> String {
-    format!("{base_url} could not be reached: {e}")
+    let mut log = e.to_string();
+    let mut cause = std::error::Error::source(e);
+    while let Some(why) = cause {
+        log.push_str(&format!(": {why}"));
+        cause = why.source();
+    }
+    eprintln!("no answer from the Provider: {log}");
+    if e.is_timeout() && !e.is_connect() {
+        format!("{base_url} took too long to answer")
+    } else {
+        format!("{base_url} could not be reached")
+    }
 }
 
 /// A response's body as JSON, or None when it isn't JSON.

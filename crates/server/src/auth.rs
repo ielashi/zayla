@@ -280,7 +280,7 @@ async fn password_login(
     body: Bytes,
 ) -> Response {
     let body = json_body(&body);
-    let wrong = || error(StatusCode::UNAUTHORIZED, "wrong password");
+    let wrong = || error(StatusCode::UNAUTHORIZED, "Wrong password");
     let Some(typed) = string_field(&body, "password") else {
         return wrong();
     };
