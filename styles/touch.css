@@ -1,4 +1,4 @@
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   /* Fingers rather than a pointer: every control at least 44px each way, and
      every field set at 16px, below which iOS zooms the page on focus. Imported
      last, so it wins over the rules each control is styled by above. */

@@ -15,7 +15,7 @@
 
 .search {
   position: relative;
-  flex: 1 1 260px;
+  flex: 1 1 160px; /* narrow enough that the header keeps to one row */
   max-width: 440px;
   margin-right: auto;
 }

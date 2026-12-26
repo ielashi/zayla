@@ -48,6 +48,8 @@ standalone binaries on GitHub Releases.
   one in Settings.
 - **The pages for approving an app and for a wrong address look like the rest
   of Zayla**, in light and dark.
+- **Small tablets and phones held sideways get the phone layout**, up to 900px
+  wide, where the header wrapped and a Document's pages were squeezed.
 
 ### Removed
 
