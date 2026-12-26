@@ -5,9 +5,8 @@
 //! state lives a few minutes in memory, named by a cookie; a restart in the
 //! middle of one costs nothing but trying again.
 
-use std::collections::HashMap;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
@@ -26,6 +25,7 @@ use zayla_core::auth::random_token;
 use zayla_core::library::User;
 
 use crate::AppState;
+use crate::expiring::Expiring;
 use crate::session::{
     SESSION_COOKIE, SignedIn, Unauthorized, cookie, session_cookie, set_cookie, signed_in,
 };
@@ -36,6 +36,14 @@ pub const CHALLENGE_COOKIE: &str = "zayla_challenge";
 
 /// How long a passkey ceremony may take.
 const CEREMONY_TTL: Duration = Duration::from_secs(5 * 60);
+
+/// How many sign-ins may be in flight. Anyone can start one, so past this the
+/// oldest gives way: a crowd can cut short a sign-in under way, but only while
+/// it lasts.
+const MAX_SIGN_INS: usize = 2000;
+
+/// How many passkeys may be being added at once, across all users.
+const MAX_REGISTRATIONS: usize = 100;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -49,35 +57,49 @@ pub fn routes() -> Router<AppState> {
         .route("/api/auth/logout", post(logout))
 }
 
-/// A passkey ceremony in flight.
-enum Ceremony {
-    Registration(Registration),
-    SignIn(SignIn),
+/// The passkey ceremonies in flight, each by the id its cookie carries. Each
+/// is used once, and only within [`CEREMONY_TTL`]. The two kinds are held
+/// apart, so that sign-ins, which anyone can start, never push out a passkey
+/// a signed-in user is adding.
+pub struct Ceremonies {
+    registrations: Mutex<Expiring<Registration>>,
+    sign_ins: Mutex<Expiring<SignIn>>,
 }
 
-/// The passkey ceremonies in flight, each by the id its cookie carries. Each
-/// is used once, and only within [`CEREMONY_TTL`].
-#[derive(Default)]
-pub struct Ceremonies(Mutex<HashMap<String, (Instant, Ceremony)>>);
+impl Default for Ceremonies {
+    fn default() -> Self {
+        Ceremonies {
+            registrations: Mutex::new(Expiring::new(MAX_REGISTRATIONS, CEREMONY_TTL)),
+            sign_ins: Mutex::new(Expiring::new(MAX_SIGN_INS, CEREMONY_TTL)),
+        }
+    }
+}
+
+fn lock<T>(ceremonies: &Mutex<Expiring<T>>) -> MutexGuard<'_, Expiring<T>> {
+    ceremonies.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 impl Ceremonies {
-    /// Hold a ceremony, giving the id to carry in its cookie.
-    fn hold(&self, ceremony: Ceremony) -> String {
+    /// Hold a passkey being added by `user_id`, giving the id to carry in its cookie.
+    fn hold_registration(&self, user_id: &str, ceremony: Registration) -> String {
         let id = random_token(18);
-        let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        held.insert(id.clone(), (Instant::now(), ceremony));
+        lock(&self.registrations).hold(id.clone(), user_id, ceremony);
         id
     }
 
-    /// Take the ceremony with this id, if it is held and still fresh. Stale
-    /// ones are swept on the way.
-    fn take(&self, id: &str) -> Option<Ceremony> {
-        let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let taken = held.remove(id);
-        held.retain(|_, (at, _)| at.elapsed() < CEREMONY_TTL);
-        taken
-            .filter(|(at, _)| at.elapsed() < CEREMONY_TTL)
-            .map(|(_, ceremony)| ceremony)
+    /// Hold a sign-in, giving the id to carry in its cookie.
+    fn hold_sign_in(&self, ceremony: SignIn) -> String {
+        let id = random_token(18);
+        lock(&self.sign_ins).hold(id.clone(), "", ceremony);
+        id
+    }
+
+    fn take_registration(&self, id: &str) -> Option<Registration> {
+        lock(&self.registrations).take(id)
+    }
+
+    fn take_sign_in(&self, id: &str) -> Option<SignIn> {
+        lock(&self.sign_ins).take(id)
     }
 }
 
@@ -107,12 +129,6 @@ fn with_cookies(cookies: &[String], value: Value) -> Response {
 pub(crate) fn internal(e: impl std::fmt::Display) -> Response {
     eprintln!("{e}");
     (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
-}
-
-/// The ceremony a request's challenge cookie names, taken so it is used once.
-fn take_ceremony(state: &AppState, headers: &HeaderMap) -> Option<Ceremony> {
-    let id = cookie(headers, CHALLENGE_COOKIE)?;
-    state.ceremonies.take(&id)
 }
 
 /// Sign `user` in: a new session, and who it is, with the session cookie and
@@ -162,7 +178,7 @@ async fn register_options(
     };
     match passkeys.start_registration(&user) {
         Ok((options, ceremony)) => {
-            let id = state.ceremonies.hold(Ceremony::Registration(ceremony));
+            let id = state.ceremonies.hold_registration(&user.id, ceremony);
             let cookie = set_cookie(
                 &headers,
                 CHALLENGE_COOKIE,
@@ -185,7 +201,9 @@ async fn register_verify(
         Ok(signed) => signed,
         Err(refused) => return refused.into_response(),
     };
-    let Some(Ceremony::Registration(ceremony)) = take_ceremony(&state, &headers) else {
+    let ceremony =
+        cookie(&headers, CHALLENGE_COOKIE).and_then(|id| state.ceremonies.take_registration(&id));
+    let Some(ceremony) = ceremony else {
         return challenge_expired();
     };
     let Some(passkeys) = state.passkeys.clone() else {
@@ -217,7 +235,7 @@ async fn login_options(State(state): State<AppState>, headers: HeaderMap) -> Res
     };
     match passkeys.start_sign_in() {
         Ok((options, ceremony)) => {
-            let id = state.ceremonies.hold(Ceremony::SignIn(ceremony));
+            let id = state.ceremonies.hold_sign_in(ceremony);
             let cookie = set_cookie(
                 &headers,
                 CHALLENGE_COOKIE,
@@ -231,7 +249,9 @@ async fn login_options(State(state): State<AppState>, headers: HeaderMap) -> Res
 }
 
 async fn login_verify(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
-    let Some(Ceremony::SignIn(ceremony)) = take_ceremony(&state, &headers) else {
+    let ceremony =
+        cookie(&headers, CHALLENGE_COOKIE).and_then(|id| state.ceremonies.take_sign_in(&id));
+    let Some(ceremony) = ceremony else {
         return challenge_expired();
     };
     let answer: PublicKeyCredential = match serde_json::from_slice(&body) {
@@ -347,4 +367,66 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
         &[set_cookie(&headers, SESSION_COOKIE, "", 0)],
         json!({ "authenticated": false }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::time::advance;
+    use zayla_core::auth::passkeys::Passkeys;
+    use zayla_core::auth::zayla_url::ZaylaUrl;
+    use zayla_core::files::user::UserFile;
+
+    use super::*;
+
+    fn passkeys() -> Passkeys {
+        let url = ZaylaUrl::parse(Some("https://zayla.example.com"))
+            .unwrap()
+            .unwrap();
+        Passkeys::new(&url, "Zayla").unwrap()
+    }
+
+    fn sign_in(passkeys: &Passkeys) -> SignIn {
+        passkeys.start_sign_in().unwrap().1
+    }
+
+    fn registration(passkeys: &Passkeys) -> Registration {
+        let user = User {
+            id: "user".into(),
+            file: UserFile {
+                username: "owner".into(),
+                ..UserFile::default()
+            },
+        };
+        passkeys.start_registration(&user).unwrap().1
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_crowd_of_sign_ins_pushes_out_the_oldest_and_never_a_registration() {
+        let passkeys = passkeys();
+        let ceremonies = Ceremonies::default();
+        let adding = ceremonies.hold_registration("user", registration(&passkeys));
+        let oldest = ceremonies.hold_sign_in(sign_in(&passkeys));
+        let next = ceremonies.hold_sign_in(sign_in(&passkeys));
+        for _ in 0..1999 {
+            ceremonies.hold_sign_in(sign_in(&passkeys));
+        }
+
+        assert!(ceremonies.take_sign_in(&oldest).is_none());
+        assert!(ceremonies.take_sign_in(&next).is_some());
+        assert!(ceremonies.take_registration(&adding).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_ceremony_is_taken_once_within_five_minutes() {
+        let passkeys = passkeys();
+        let ceremonies = Ceremonies::default();
+        let in_time = ceremonies.hold_sign_in(sign_in(&passkeys));
+        advance(Duration::from_secs(299)).await;
+        assert!(ceremonies.take_sign_in(&in_time).is_some());
+        assert!(ceremonies.take_sign_in(&in_time).is_none());
+
+        let late = ceremonies.hold_registration("user", registration(&passkeys));
+        advance(Duration::from_secs(301)).await;
+        assert!(ceremonies.take_registration(&late).is_none());
+    }
 }

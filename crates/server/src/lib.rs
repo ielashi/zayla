@@ -34,6 +34,7 @@ pub mod document_changes;
 pub mod documents;
 pub mod enrichment;
 pub mod entities;
+mod expiring;
 pub mod frontend;
 pub mod mcp;
 pub mod oauth;

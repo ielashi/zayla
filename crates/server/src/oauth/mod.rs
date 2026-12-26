@@ -12,13 +12,14 @@
 //! there is no issuer, and every endpoint here says connected apps are
 //! unavailable.
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
@@ -32,6 +33,7 @@ use zayla_core::auth::random_token;
 use zayla_core::connections::{Agent, ConnectionRef};
 
 use crate::AppState;
+use crate::expiring::Expiring;
 use crate::session;
 use crate::{error, json_body};
 
@@ -51,7 +53,10 @@ pub fn routes() -> Router<AppState> {
             "/.well-known/oauth-protected-resource",
             get(protected_resource),
         )
-        .route("/oauth/register", post(register))
+        .route(
+            "/oauth/register",
+            post(register).layer(DefaultBodyLimit::max(MAX_REGISTRATION_BYTES)),
+        )
         .route("/oauth/authorize", get(authorize).post(answer_approval))
         .route("/oauth/token", post(token))
 }
@@ -72,6 +77,45 @@ const CODE_TTL: Duration = Duration::from_secs(60);
 /// JavaScript counts them; past it, the name is cut.
 const MAX_CLIENT_NAME: usize = 100;
 
+/// How large a registration may be. Clients send well under a kilobyte; the
+/// rest is room for metadata that isn't used here, such as a signed statement.
+const MAX_REGISTRATION_BYTES: usize = 16 * 1024;
+
+/// How many addresses a client may have, and how long each may be, in bytes.
+/// With [`MAX_CLIENTS`], this keeps all of them under 3 MB.
+const MAX_REDIRECT_URIS: usize = 10;
+const MAX_REDIRECT_URI_BYTES: usize = 512;
+
+/// How many clients are held. Anyone can register one, so past this the least
+/// recently used gives way rather than the new one being refused: a crowd can
+/// make an app that hasn't reached its approval page start over, but only
+/// while it lasts, where refusing would keep new ones out until the crowd's
+/// had expired.
+const MAX_CLIENTS: usize = 500;
+
+/// How long a client is held after it was last used.
+const CLIENT_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// How many approval pages may be open at once, across all users.
+const MAX_APPROVALS: usize = 100;
+
+// The clients with an approval page open are spared, so there must always be
+// others to let go of.
+const _: () = assert!(MAX_APPROVALS < MAX_CLIENTS);
+
+/// How many codes may be waiting to be exchanged.
+const MAX_CODES: usize = 100;
+
+/// How many access tokens are held. An agent whose token was let go of is told
+/// to refresh, as it is when one lapses.
+const MAX_ACCESS_TOKENS: usize = 1000;
+
+/// The longest `state` an agent may have carried through an approval, in bytes.
+const MAX_STATE_BYTES: usize = 4096;
+
+/// How long an S256 challenge is: a SHA-256 in base64url.
+const CHALLENGE_LENGTH: usize = 43;
+
 /// A client as it registered itself: what it calls itself, and where it may
 /// be sent back to.
 #[derive(Debug, Clone)]
@@ -85,13 +129,12 @@ struct Client {
 #[derive(Debug)]
 struct PendingApproval {
     user_id: String,
-    client: Client,
+    agent: Agent,
     redirect_uri: String,
     /// Whether the agent named `redirect_uri`, so must name it again for its token.
     named_redirect: bool,
     code_challenge: String,
     state: Option<String>,
-    created_at: Instant,
 }
 
 /// A code the agent was sent back with, which it exchanges once for tokens.
@@ -102,43 +145,54 @@ struct IssuedCode {
     redirect_uri: String,
     named_redirect: bool,
     code_challenge: String,
-    created_at: Instant,
-}
-
-/// What an access token lets its bearer do: read as one user, through one Connection.
-#[derive(Debug)]
-struct AccessToken {
-    connection: ConnectionRef,
-    created_at: Instant,
 }
 
 /// What the authorization server holds between requests, in memory only. A
 /// restart forgets it: a client registers again, and an agent part way
 /// through connecting starts over. Nothing here is a Connection, which is in
-/// its user's file.
-#[derive(Debug, Default)]
+/// its user's file, and outlasts its client here.
+#[derive(Debug)]
 pub struct Grants(Mutex<Held>);
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Held {
-    clients: HashMap<String, Client>,
+    clients: Expiring<Client>,
     /// Approval pages shown and not yet answered, by the id their form carries.
-    approvals: HashMap<String, PendingApproval>,
+    approvals: Expiring<PendingApproval>,
     /// Authorization codes not yet exchanged, by code.
-    codes: HashMap<String, IssuedCode>,
-    /// Access tokens, by token.
-    tokens: HashMap<String, AccessToken>,
+    codes: Expiring<IssuedCode>,
+    /// The Connection each access token reads through, by token.
+    tokens: Expiring<ConnectionRef>,
+}
+
+impl Default for Grants {
+    fn default() -> Self {
+        Grants(Mutex::new(Held {
+            clients: Expiring::new(MAX_CLIENTS, CLIENT_TTL),
+            approvals: Expiring::new(MAX_APPROVALS, APPROVAL_TTL),
+            codes: Expiring::new(MAX_CODES, CODE_TTL),
+            tokens: Expiring::new(MAX_ACCESS_TOKENS, ACCESS_TOKEN_TTL),
+        }))
+    }
+}
+
+impl Held {
+    /// Hold a client that registered, sparing those with an approval page open.
+    fn add_client(&mut self, client: Client) {
+        let asking: HashSet<&str> = self
+            .approvals
+            .values()
+            .map(|pending| pending.agent.client_id.as_str())
+            .collect();
+        self.clients
+            .hold_sparing(client.id.clone(), "", client, |id| asking.contains(id));
+    }
 }
 
 impl Grants {
     fn held(&self) -> MutexGuard<'_, Held> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
-}
-
-/// Whether something made at `created_at` is older than `ttl`.
-fn lapsed(created_at: Instant, ttl: Duration) -> bool {
-    created_at.elapsed() > ttl
 }
 
 /// The issuer: the origin of `ZAYLA_URL`, when it is set.
@@ -162,15 +216,7 @@ pub(crate) fn no_connected_apps() -> Response {
 /// The connection an access token reads through, or None for a token that
 /// is unknown, lapsed, or whose Connection is gone.
 pub(crate) fn token_connection(state: &AppState, token: &str) -> Option<ConnectionRef> {
-    let connection = {
-        let mut held = state.grants.held();
-        let access = held.tokens.get(token)?;
-        if lapsed(access.created_at, ACCESS_TOKEN_TTL) {
-            held.tokens.remove(token);
-            return None;
-        }
-        access.connection.clone()
-    };
+    let connection = state.grants.held().tokens.get(token)?.clone();
     state
         .library()
         .connection_stands(&connection)
@@ -260,11 +306,35 @@ fn cut(text: &str, max: usize) -> &str {
 /// Register a client (RFC 7591). Anyone may: a client is only a name and the
 /// addresses it may be sent back to, and nothing comes of it until a user
 /// approves it. Every client is public, proving itself with PKCE alone.
-async fn register(State(state): State<AppState>, body: Bytes) -> Response {
+/// It is held only within limits, since nothing else stands in the way of it.
+async fn register(State(state): State<AppState>, body: Result<Bytes, BytesRejection>) -> Response {
     if issuer(&state).is_none() {
         return no_connected_apps();
     }
-    let body = json_body(&body);
+    let body = match body {
+        Ok(body) => json_body(&body),
+        Err(refused) if refused.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+            return oauth_error(
+                "invalid_client_metadata",
+                &format!("a registration can be at most {MAX_REGISTRATION_BYTES} bytes"),
+            );
+        }
+        Err(refused) => return refused.into_response(),
+    };
+    let too_long = |uri: &Value| {
+        uri.as_str()
+            .is_some_and(|uri| uri.len() > MAX_REDIRECT_URI_BYTES)
+    };
+    if let Some(uris) = body.get("redirect_uris").and_then(Value::as_array)
+        && (uris.len() > MAX_REDIRECT_URIS || uris.iter().any(too_long))
+    {
+        return oauth_error(
+            "invalid_redirect_uri",
+            &format!(
+                "a client can have at most {MAX_REDIRECT_URIS} redirect_uris, each at most {MAX_REDIRECT_URI_BYTES} bytes"
+            ),
+        );
+    }
     let uris: Option<Vec<String>> = body
         .get("redirect_uris")
         .and_then(Value::as_array)
@@ -302,11 +372,7 @@ async fn register(State(state): State<AppState>, body: Bytes) -> Response {
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
     });
-    state
-        .grants
-        .held()
-        .clients
-        .insert(client.id.clone(), client);
+    state.grants.held().add_client(client);
     uncached(StatusCode::CREATED, answer)
 }
 
@@ -401,7 +467,7 @@ async fn authorize(State(state): State<AppState>, headers: HeaderMap, uri: Uri) 
     let raw_query = uri.query().unwrap_or("");
     let params = form(raw_query.as_bytes());
     let client_id = field(&params, "client_id").unwrap_or_default();
-    let Some(client) = state.grants.held().clients.get(&client_id).cloned() else {
+    let Some(client) = state.grants.held().clients.renew(&client_id).cloned() else {
         return pages::cannot_connect(
             "It isn't registered with Zayla. Try connecting from the app again.",
         );
@@ -434,7 +500,16 @@ async fn authorize(State(state): State<AppState>, headers: HeaderMap, uri: Uri) 
     if field(&params, "response_type").as_deref() != Some("code") {
         return refuse("unsupported_response_type", "only code is supported");
     }
-    let challenge = field(&params, "code_challenge").filter(|c| !c.is_empty());
+    if state_param
+        .as_ref()
+        .is_some_and(|state| state.len() > MAX_STATE_BYTES)
+    {
+        return refuse(
+            "invalid_request",
+            &format!("state can be at most {MAX_STATE_BYTES} bytes"),
+        );
+    }
+    let challenge = field(&params, "code_challenge").filter(|c| c.len() == CHALLENGE_LENGTH);
     let Some(code_challenge) =
         challenge.filter(|_| field(&params, "code_challenge_method").as_deref() == Some("S256"))
     else {
@@ -469,22 +544,21 @@ async fn authorize(State(state): State<AppState>, headers: HeaderMap, uri: Uri) 
     };
 
     let id = random_token(32);
-    let page = pages::approval(&client.name, &redirect_domain(&redirect_uri), &id);
-    let mut held = state.grants.held();
-    held.approvals
-        .retain(|_, pending| !lapsed(pending.created_at, APPROVAL_TTL));
-    held.approvals.insert(
-        id,
-        PendingApproval {
-            user_id: user.id,
-            client,
-            redirect_uri,
-            named_redirect: asked.is_some(),
-            code_challenge,
-            state: state_param,
-            created_at: Instant::now(),
-        },
-    );
+    let agent = Agent {
+        name: client.name,
+        redirect_domain: redirect_domain(&redirect_uri),
+        client_id: client.id,
+    };
+    let page = pages::approval(&agent.name, &agent.redirect_domain, &id);
+    let pending = PendingApproval {
+        user_id: user.id.clone(),
+        agent,
+        redirect_uri,
+        named_redirect: asked.is_some(),
+        code_challenge,
+        state: state_param,
+    };
+    state.grants.held().approvals.hold(id, &user.id, pending);
     page
 }
 
@@ -502,13 +576,12 @@ async fn answer_approval(
         return no_connected_apps();
     };
     let answer = form(&body);
-    let pending =
-        field(&answer, "request").and_then(|id| state.grants.held().approvals.remove(&id));
+    let pending = field(&answer, "request").and_then(|id| state.grants.held().approvals.take(&id));
     let user = session::signed_in(&state, &headers);
     let (Some(pending), Some(user)) = (pending, user) else {
         return expired();
     };
-    if pending.user_id != user.id || lapsed(pending.created_at, APPROVAL_TTL) {
+    if pending.user_id != user.id {
         return expired();
     }
     if field(&answer, "decision").as_deref() != Some("allow") {
@@ -524,38 +597,28 @@ async fn answer_approval(
         );
     }
 
-    let agent = Agent {
-        name: pending.client.name.clone(),
-        redirect_domain: redirect_domain(&pending.redirect_uri),
-        client_id: pending.client.id.clone(),
-    };
+    let client_id = pending.agent.client_id.clone();
     let made = state
         .library()
-        .create_connection(&user.id, agent, chrono::Utc::now());
+        .create_connection(&user.id, pending.agent, chrono::Utc::now());
     let connection = match made {
         Ok(connection) => connection,
         Err(e) => return internal_error(&e),
     };
     let code = random_token(32);
-    {
-        let mut held = state.grants.held();
-        held.codes
-            .retain(|_, issued| !lapsed(issued.created_at, CODE_TTL));
-        held.codes.insert(
-            code.clone(),
-            IssuedCode {
-                connection: ConnectionRef {
-                    user_id: user.id,
-                    connection_id: connection.id,
-                },
-                client_id: pending.client.id.clone(),
-                redirect_uri: pending.redirect_uri.clone(),
-                named_redirect: pending.named_redirect,
-                code_challenge: pending.code_challenge.clone(),
-                created_at: Instant::now(),
-            },
-        );
-    }
+    let issued = IssuedCode {
+        connection: ConnectionRef {
+            user_id: user.id.clone(),
+            connection_id: connection.id,
+        },
+        client_id,
+        redirect_uri: pending.redirect_uri.clone(),
+        named_redirect: pending.named_redirect,
+        code_challenge: pending.code_challenge,
+    };
+    let mut held = state.grants.held();
+    held.codes.hold(code.clone(), &user.id, issued);
+    drop(held);
     send_back(
         &pending.redirect_uri,
         issuer,
@@ -598,12 +661,17 @@ async fn token(State(state): State<AppState>, body: Bytes) -> Response {
     let field = |name: &str| field(&fields, name);
     match field("grant_type").as_deref() {
         Some("refresh_token") => {
-            let held = state.library().refresh_token_connection(
-                &field("refresh_token").unwrap_or_default(),
-                &field("client_id").unwrap_or_default(),
-            );
+            let client_id = field("client_id").unwrap_or_default();
+            let held = state
+                .library()
+                .refresh_token_connection(&field("refresh_token").unwrap_or_default(), &client_id);
             match held {
-                Some(connection) => tokens_for(&state, &connection),
+                Some(connection) => {
+                    // An app in use can be connected again without registering
+                    // again, but its Connection doesn't need the client.
+                    state.grants.held().clients.renew(&client_id);
+                    tokens_for(&state, &connection)
+                }
                 None => oauth_error(
                     "invalid_grant",
                     "the refresh token is unknown, used, not this client's, or its Connection removed",
@@ -612,12 +680,11 @@ async fn token(State(state): State<AppState>, body: Bytes) -> Response {
         }
         Some("authorization_code") => {
             let code = field("code").unwrap_or_default();
-            let issued = state.grants.held().codes.remove(&code);
+            let issued = state.grants.held().codes.take(&code);
             let verifier = field("code_verifier").unwrap_or_default();
             let redirect = field("redirect_uri");
             let honoured = issued.filter(|issued| {
-                !lapsed(issued.created_at, CODE_TTL)
-                    && field("client_id").as_deref() == Some(issued.client_id.as_str())
+                field("client_id").as_deref() == Some(issued.client_id.as_str())
                     // An address named to authorize is named again here (RFC 6749 §4.1.3).
                     && if issued.named_redirect {
                         redirect.as_deref() == Some(issued.redirect_uri.as_str())
@@ -655,18 +722,11 @@ fn tokens_for(state: &AppState, connection: &ConnectionRef) -> Response {
         Err(e) => return internal_error(&e),
     };
     let access_token = random_token(32);
-    {
-        let mut held = state.grants.held();
-        held.tokens
-            .retain(|_, access| !lapsed(access.created_at, ACCESS_TOKEN_TTL));
-        held.tokens.insert(
-            access_token.clone(),
-            AccessToken {
-                connection: connection.clone(),
-                created_at: Instant::now(),
-            },
-        );
-    }
+    state.grants.held().tokens.hold(
+        access_token.clone(),
+        &connection.connection_id,
+        connection.clone(),
+    );
     uncached(
         StatusCode::OK,
         json!({
@@ -680,6 +740,8 @@ fn tokens_for(state: &AppState, connection: &ConnectionRef) -> Response {
 
 #[cfg(test)]
 mod tests {
+    use tokio::time::advance;
+
     use super::*;
 
     #[test]
@@ -709,5 +771,101 @@ mod tests {
         assert_eq!(cut("abc", 2), "ab");
         assert_eq!(cut("a😀b", 2), "a");
         assert_eq!(cut("a😀b", 3), "a😀");
+    }
+
+    fn client(id: &str) -> Client {
+        Client {
+            id: id.into(),
+            name: "Example Agent".into(),
+            redirect_uris: vec!["https://agent.example.org/cb".into()],
+        }
+    }
+
+    /// Register as many clients as are held, giving no thought to any other.
+    fn register_crowd(held: &mut Held) {
+        for _ in 0..500 {
+            held.add_client(client(&random_token(16)));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_with_an_approval_page_open_is_kept_until_the_approval_lapses() {
+        let mut held = Grants::default().0.into_inner().unwrap();
+        held.add_client(client("asking"));
+        held.approvals.hold(
+            "request".into(),
+            "user",
+            PendingApproval {
+                user_id: "user".into(),
+                agent: Agent {
+                    name: "Example Agent".into(),
+                    redirect_domain: "agent.example.org".into(),
+                    client_id: "asking".into(),
+                },
+                redirect_uri: "https://agent.example.org/cb".into(),
+                named_redirect: true,
+                code_challenge: String::new(),
+                state: None,
+            },
+        );
+
+        advance(Duration::from_secs(10 * 60)).await;
+        register_crowd(&mut held);
+        assert!(held.clients.get("asking").is_some());
+        assert_eq!(held.clients.values().count(), 500);
+
+        advance(Duration::from_secs(1)).await;
+        register_crowd(&mut held);
+        assert!(held.clients.get("asking").is_none());
+    }
+
+    #[test]
+    fn approvals_codes_and_access_tokens_are_each_held_only_up_to_a_number() {
+        let mut held = Grants::default().0.into_inner().unwrap();
+        let connection = ConnectionRef {
+            user_id: "user".into(),
+            connection_id: "connection".into(),
+        };
+        for n in 0..1001 {
+            let key = n.to_string();
+            let pending = PendingApproval {
+                user_id: "user".into(),
+                agent: Agent {
+                    name: "Example Agent".into(),
+                    redirect_domain: "agent.example.org".into(),
+                    client_id: "client".into(),
+                },
+                redirect_uri: "https://agent.example.org/cb".into(),
+                named_redirect: true,
+                code_challenge: String::new(),
+                state: None,
+            };
+            let issued = IssuedCode {
+                connection: connection.clone(),
+                client_id: "client".into(),
+                redirect_uri: "https://agent.example.org/cb".into(),
+                named_redirect: true,
+                code_challenge: String::new(),
+            };
+            held.approvals.hold(key.clone(), "user", pending);
+            held.codes.hold(key.clone(), "user", issued);
+            held.tokens.hold(key, "connection", connection.clone());
+        }
+        assert_eq!(held.approvals.values().count(), 100);
+        assert_eq!(held.codes.values().count(), 100);
+        assert_eq!(held.tokens.values().count(), 1000);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_lasts_a_week_past_its_last_use() {
+        const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+        let mut held = Grants::default().0.into_inner().unwrap();
+        held.add_client(client("used"));
+        held.add_client(client("unused"));
+        advance(WEEK).await;
+        assert!(held.clients.renew("used").is_some());
+        advance(Duration::from_secs(1)).await;
+        assert!(held.clients.get("used").is_some());
+        assert!(held.clients.get("unused").is_none());
     }
 }
