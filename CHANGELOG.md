@@ -41,6 +41,11 @@ standalone binaries on GitHub Releases.
 - **For connected agents**: `get_transcription` gives an empty `text` for a
   Document that was read and has no words, and a null one when its text hasn't
   been read yet. `get_document` says the same in `transcription.empty`.
+- The recommended model for OpenRouter is now `google/gemini-3.5-flash-lite`
+  instead of `google/gemini-3.6-flash`. In our tests on 50 demo documents it
+  read about as well, for roughly a quarter of the cost and in a third of the
+  time. A model you have already saved stays as it is; to switch, pick the new
+  one in Settings.
 
 ### Removed
 
