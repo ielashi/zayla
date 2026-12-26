@@ -24,14 +24,15 @@ export const pngNumbered = (n: number): Uint8Array =>
  * A valid PDF of `pages` blank US-letter pages: a catalog, a page tree, the
  * pages, and a cross-reference table giving each object's byte offset, which
  * is all a renderer asks of one. `note` goes in a comment, making it a PDF of its own.
+ * `size` is another width and height for the pages, in points.
  */
-export function pdfOf(pages: number, note = ""): string {
+export function pdfOf(pages: number, note = "", size = "612 792"): string {
   const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`);
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages} >>`,
     ...kids.map(
-      () => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+      () => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size}] >>`,
     ),
   ];
   let body = `%PDF-1.4\n%${note}\n`;
@@ -52,6 +53,19 @@ export const isJpeg = (bytes: ArrayBuffer): boolean => {
   const b = new Uint8Array(bytes);
   return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 };
+
+/** A JPEG's width and height, as its start-of-frame marker says. */
+export function jpegSize(jpeg: ArrayBuffer): [number, number] {
+  const bytes = Buffer.from(jpeg);
+  let at = 2;
+  while (at + 9 < bytes.length) {
+    const marker = bytes[at + 1] ?? 0;
+    if (marker >= 0xc0 && marker <= 0xc3)
+      return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  throw new Error("not a JPEG");
+}
 
 /** A Document as the API gives it. */
 export type ApiDocument = {

@@ -10,6 +10,7 @@ import {
   type ApiDocument,
   type Browser,
   browser,
+  jpegSize,
   pdfOf,
   readYaml,
 } from "./archive.ts";
@@ -198,17 +199,11 @@ const longPdf = (pages: number): string => {
   return pdfOf(pages).replaceAll("612 792", () => `612 ${100 + n++}`);
 };
 
-/** How tall a JPEG in a data URL is, as its start-of-frame marker says. */
-function jpegHeight(url: string): number {
-  const bytes = Buffer.from(url.split(",")[1] ?? "", "base64");
-  let at = 2;
-  while (at + 9 < bytes.length) {
-    const marker = bytes[at + 1] ?? 0;
-    if (marker >= 0xc0 && marker <= 0xc3) return bytes.readUInt16BE(at + 5);
-    at += 2 + bytes.readUInt16BE(at + 2);
-  }
-  throw new Error("not a JPEG");
-}
+/** How tall a JPEG in a data URL is. */
+const jpegHeight = (url: string): number =>
+  jpegSize(
+    Uint8Array.from(Buffer.from(url.split(",")[1] ?? "", "base64")).buffer,
+  )[1];
 
 test("a Document of many pages is understood from its first ten and transcribed whole, in page order", async () => {
   let batch = 0;

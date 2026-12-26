@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { browser, isJpeg, PIXEL, pdfOf } from "./archive.ts";
+import { browser, isJpeg, jpegSize, PIXEL, pdfOf } from "./archive.ts";
 import { type RunningZayla, reader } from "./backend.ts";
 import { putAwayAfterEach } from "./cleanup.ts";
 import { newLibrary, writeDocument, writeUser } from "./library.ts";
@@ -321,6 +321,26 @@ test("each page of a PDF is served as a JPEG, and nothing past them", async () =
     `${"0".repeat(64)}/pages/1`,
   ])
     expect((await owner.get(`/api/documents/${path}`)).status).toBe(404);
+});
+
+test("a page too tall to draw at full width is drawn smaller, and whole", async () => {
+  let hash = "";
+  const owner = await signedInOver(async (library) => {
+    hash = await writeDocument(library, {
+      filename: "receipt.pdf",
+      content: pdfOf(1, "", "100 1000"),
+    });
+  });
+
+  const page = await owner.get(`/api/documents/${hash}/pages/1`);
+  expect(page.status).toBe(200);
+  // At the usual 1600 wide it would be 16000 tall.
+  const [width, height] = jpegSize(await page.arrayBuffer());
+  expect(width * height).toBeLessThanOrEqual(10_000_000);
+  expect(height / width).toBeCloseTo(10, 1);
+
+  const thumb = await owner.get(`/api/documents/${hash}/thumb`);
+  expect(jpegSize(await thumb.arrayBuffer())).toEqual([48, 480]);
 });
 
 test("an image's one page is its Original", async () => {
