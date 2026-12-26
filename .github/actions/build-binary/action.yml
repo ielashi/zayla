@@ -1,0 +1,60 @@
+name: Build the zayla binary
+description: >-
+  Builds the standalone release binary for one target, on a runner of that
+  target's own platform. Shared by the Release and Image workflows, so that
+  they also share a Rust cache.
+
+inputs:
+  target:
+    description: The Rust target to build for
+    required: true
+
+outputs:
+  bin:
+    description: Path of the binary, relative to the workspace
+    value: ${{ steps.build.outputs.bin }}
+
+runs:
+  using: composite
+  steps:
+    # Bun and Rust come from mise.toml, the same pins used locally.
+    - uses: jdx/mise-action@v2
+
+    # A pull request can restore only its own caches and main's, so both
+    # workflows also run on main, to leave one there.
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: binary-${{ inputs.target }}
+
+    - shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: rustup target add "$TARGET"
+
+    # musl's C and C++ toolchain, for MuPDF, comes with Zig; mupdf-sys
+    # generates its bindings with libclang.
+    - name: Install Zig, cargo-zigbuild and libclang
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev
+        mise use --global zig@0.14.1 aqua:rust-cross/cargo-zigbuild@0.24.1
+
+    - shell: bash
+      run: bun install --frozen-lockfile
+
+    - name: Build
+      id: build
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then
+          cargo zigbuild --release --locked -p zayla-cli --target "$TARGET"
+        else
+          cargo build --release --locked -p zayla-cli --target "$TARGET"
+        fi
+        bin="target/$TARGET/release/zayla"
+        ls -l "$bin"
+        file "$bin"
+        echo "bin=$bin" >> "$GITHUB_OUTPUT"

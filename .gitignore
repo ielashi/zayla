@@ -24,3 +24,6 @@ node_modules/
 
 # Rust build output
 /target/
+
+# Binaries for the Docker image to copy in, as CI does
+/dist/
