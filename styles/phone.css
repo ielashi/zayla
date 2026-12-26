@@ -97,8 +97,9 @@
 /* A phone: one compact bar along the top — the wordmark, search, Add and a
    "⋯" menu holding Settings and Sign out — and the destinations in a tab bar
    along the bottom, under the thumb. The sidebar and its shortcuts are a
-   desktop's. */
-@media (max-width: 760px) {
+   desktop's. A small tablet and a phone on its side get it too: beside a
+   sidebar, neither has the width for the header or for a Document's pages. */
+@media (max-width: 900px) {
   .app {
     display: block;
     min-height: 0;
@@ -215,10 +216,14 @@
   .toasts {
     bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom) + 12px);
   }
-  /* Two Documents side by side, their thumbnails cut shorter so a screen
-     holds more than one row; a portrait page letterboxes onto its own blur. */
+  /* Two Documents side by side on a phone, more where there is room, their
+     thumbnails cut shorter so a screen holds more than one row; a portrait
+     page letterboxes onto its own blur. */
   .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(170px, calc(50% - 6px)), 1fr)
+      );
     gap: 12px;
   }
   .thumb {
@@ -242,7 +247,7 @@
    at the top and the actions along the bottom, in reach wherever the
    sheet is scrolled to. Nothing in it is transformed once it is open, so the
    two stay fixed to the screen rather than to the sheet. */
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   /* How far the fixed Close and the actions reach into the sheet, which
      its content and anything focused in it keep clear of. */
   :root {

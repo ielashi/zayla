@@ -1644,8 +1644,8 @@ el<HTMLSelectElement>("sort").addEventListener("change", (e) => {
 
 // ---- a phone's header -----------------------------------------------------
 
-/** Whether the layout is a phone's: the breakpoint index.html switches at. */
-const phone = matchMedia("(max-width: 760px)");
+/** Whether the layout is a phone's: the width styles/phone.css switches at. */
+const phone = matchMedia("(max-width: 900px)");
 
 /**
  * The sort control sits in the header on a desktop and above the Documents on
@@ -1772,6 +1772,15 @@ const closeAddMenu = menuButton(
   el("add-menu"),
 );
 const closeMoreMenu = menuButton(moreBtn, el("more-menu"));
+
+// The layout can change with one of its parts in use, when a tablet is turned
+// or a window resized. A query stays in sight, and a menu whose button has gone
+// doesn't wait, open, for the button to come back.
+phone.addEventListener("change", () => {
+  if (state.q) expandSearch(true);
+  closeAddMenu(false);
+  closeMoreMenu(false);
+});
 
 // ---- upload + enrichment --------------------------------------------------
 
