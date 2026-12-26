@@ -998,6 +998,7 @@ function renderNameChoice() {
   const held = sameAsState;
   if (!held) return;
   const other = pickedEntity();
+  sameAsSubmit.disabled = !other; // nobody to merge with until one is picked
   const choices: [value: string, label: string][] = [
     ["frequent", "Whichever name has more documents"],
     ["this", `Show “${isolate(held.page.displayName)}”`],
@@ -1023,7 +1024,8 @@ function renderNameChoice() {
 /**
  * Ask which other name is the same as this one. Opened from the entity's own
  * page — where the owner can see what they would be merging — either with the
- * look-alike they reached for already picked, or with the choice open.
+ * look-alike they reached for already picked, or with nobody picked, so that
+ * no name is ever merged for having been first in the list.
  */
 function openSameAs(
   page: ApiEntityPage,
@@ -1033,7 +1035,10 @@ function openSameAs(
   if (!candidates.length) return;
   sameAsState = { page, candidates };
   sameAsIntro.textContent = `This says that “${isolate(page.displayName)}” and another name are one ${page.kind}. Nothing is discarded, and you can take it back.`;
+  const nobody = new Option("Choose a name", "", true, true);
+  nobody.disabled = true;
   sameAsWho.replaceChildren(
+    nobody,
     ...candidates.map((e) => {
       const option = document.createElement("option");
       option.value = String(e.id);
@@ -1047,7 +1052,6 @@ function openSameAs(
   sameAsSpelling.value = "";
   sameAsStatus.textContent = "";
   sameAsStatus.classList.remove("err");
-  sameAsSubmit.disabled = false;
   sameAs.showModal();
 }
 
@@ -1059,8 +1063,8 @@ function openSameAs(
  */
 async function confirmSameAs() {
   const held = sameAsState;
-  if (!held) return;
-  const other = Number(sameAsWho.value);
+  const other = pickedEntity();
+  if (!held || !other) return;
   const displayName = chosenName();
   if (sameAsName.value === "spelling" && !displayName) {
     sameAsRefused("Type the spelling to show, or let Zayla choose.");
@@ -1074,7 +1078,7 @@ async function confirmSameAs() {
     res = await fetch("/api/merges", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ a: held.page.id, b: other, displayName }),
+      body: JSON.stringify({ a: held.page.id, b: other.id, displayName }),
     });
   } catch {
     sameAsSubmit.disabled = false;
