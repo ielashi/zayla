@@ -1156,14 +1156,6 @@ function drawPanel(d: ApiDocument) {
   if (to) kv.push(["To", to]);
   if (d.people?.length) kv.push(["People", join(d.people, html`<br>`)]);
   kv.push(["Date", html`<div class="date-row">${dateView(d)}</div>`]);
-  if (d.deadlines?.length)
-    kv.push([
-      "Deadlines",
-      join(
-        d.deadlines.map((x) => `${x.label} — ${formatDate(x.date)}`),
-        html`<br>`,
-      ),
-    ]);
   if (d.languages?.length) kv.push(["Languages", d.languages.join(", ")]);
 
   setHtml(

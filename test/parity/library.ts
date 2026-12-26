@@ -39,6 +39,7 @@ export type DocumentSeed = {
   /** Whether the reading of `transcription` ran out of room; unrecorded by default. */
   transcriptionTruncated?: boolean;
   keywords?: string[];
+  /** What earlier versions read; kept in the file, and shown nowhere. */
   deadlines?: { label: string; date: string }[];
   /** Which model read it, the address it was sent to, and when. */
   readBy?: { model: string; baseUrl: string; at: string };

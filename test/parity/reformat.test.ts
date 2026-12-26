@@ -10,7 +10,7 @@
 import { expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { browser, PIXEL, pdfOf } from "./archive.ts";
+import { browser, PIXEL, pdfOf, readYaml } from "./archive.ts";
 import { type RunningZayla, reader, signIn, writer } from "./backend.ts";
 import { putAwayAfterEach } from "./cleanup.ts";
 import {
@@ -145,6 +145,10 @@ test("reformat rewrites the Library's files, and the reader sees the same Librar
     Object.keys(written).sort(),
   );
   expect(await whatTheReaderSees([letter, shot], owner.cookie)).toEqual(before);
+  // Nothing shows deadlines, so the reader can't say they are still there.
+  expect(
+    await readYaml(library, `about/${letter}/document.yaml`),
+  ).toMatchObject({ deadlines: [{ label: "Pay", date: "2026-03-01" }] });
 });
 
 test("a file written another way is rewritten, and reformatting again changes nothing", async () => {

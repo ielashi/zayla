@@ -5,6 +5,20 @@ Notable changes to Zayla, newest first. Versions follow
 Docker image at `ghcr.io/ielashi/zayla` and, from the Rust rewrite on, as
 standalone binaries on GitHub Releases.
 
+## [Unreleased]
+
+### Removed
+
+- **Zayla no longer reads or shows deadlines.** A model is no longer asked for
+  them, and they are gone from a Document's details and from `/api/documents`.
+  A summary may still mention an important date. Deadlines already in your
+  Library's files stay there, unused: processing a Document again, setting its
+  date and `zayla reformat` all keep them.
+- **For connected agents**: `get_document` no longer has a `deadlines` field.
+  It is left out rather than returned empty, which would read as "nothing is
+  due". An agent that relied on it can look for dates in the summary or the
+  transcription.
+
 ## [0.5.0] - 2026-12-20
 
 Zayla's server and `zayla` command are rewritten in Rust

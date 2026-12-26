@@ -22,7 +22,6 @@ function doc(over: Partial<ApiDocument> = {}): ApiDocument {
     summary: null,
     sender: null,
     receiver: null,
-    deadlines: [],
     readBy: null,
     pages: 1,
     ...over,
