@@ -112,7 +112,6 @@ export function reading(read: {
   people?: string[];
   sender?: { organization?: string; person?: string };
   receiver?: { organization?: string; person?: string };
-  deadlines?: { label: string; date: string }[];
   date?: string | null;
   languages?: string[];
   keywords?: string[];
@@ -127,7 +126,6 @@ export function reading(read: {
     people: read.people ?? [],
     sender: party(read.sender),
     receiver: party(read.receiver),
-    deadlines: read.deadlines ?? [],
     date: read.date ?? null,
     languages: read.languages ?? ["EN"],
     keywords: read.keywords ?? [],

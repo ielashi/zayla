@@ -293,6 +293,30 @@ test("an Owner's date replaces the date the Enrichment read, and is kept in the 
   });
 });
 
+test("deadlines a Document's file holds survive setting an Owner's date", async () => {
+  let hash = "";
+  await libraryWith(async (library) => {
+    hash = await writeDocument(library, {
+      filename: "invoice.pdf",
+      content: "an invoice",
+      title: "Invoice",
+      deadlines: [{ label: "Pay", date: "2026-03-01" }],
+    });
+  });
+  const owner = await open(writer);
+
+  const res = await owner.send("PATCH", `/api/documents/${hash}`, {
+    owner: { date: "2026-03-04" },
+  });
+  expect(res.status).toBe(200);
+  expect(await res.json()).not.toHaveProperty("deadlines");
+
+  expect(await readYaml(library, `about/${hash}/document.yaml`)).toMatchObject({
+    owner: { date: "2026-03-04" },
+    deadlines: [{ label: "Pay", date: "2026-03-01" }],
+  });
+});
+
 test("an Owner's date can be changed", async () => {
   const hash = await datedLibrary();
   const owner = await open(writer);

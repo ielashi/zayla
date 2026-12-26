@@ -66,6 +66,7 @@ const LEASE = {
   receiver: { person: "Jane Doe" },
   people: ["Erika Muster"],
   keywords: ["Mietvertrag", "Kaution"],
+  // Held by files earlier versions wrote; shown nowhere.
   deadlines: [{ label: "Kaution zahlen", date: "2024-03-15" }],
   readBy: {
     model: "vision-model-1",
@@ -105,7 +106,6 @@ test("get_document gives a Document's Enrichment, in its user's Reading language
     dateSetByOwner: false,
     sender: { organization: "Hausverwaltung Müller", person: "Hans Müller" },
     receiver: { organization: null, person: "Jane Doe" },
-    deadlines: [{ label: "Kaution zahlen", date: "2024-03-15" }],
     keywords: ["Mietvertrag", "Kaution"],
     involved: expect.arrayContaining([
       {
@@ -357,6 +357,14 @@ test("an agent is given only tools that read, none that change the Library", asy
     "search",
   ]);
   for (const tool of tools) expect(tool.annotations?.readOnlyHint).toBe(true);
+});
+
+test("no tool's description promises deadlines, which none gives", async () => {
+  const agent = await agentOver(async () => {});
+
+  const { tools } = await agent.listTools();
+  expect(tools).not.toBeEmpty();
+  for (const tool of tools) expect(tool.description).not.toMatch(/deadline/i);
 });
 
 test("a prefix more than one Document's hash begins with names neither", async () => {

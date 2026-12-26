@@ -43,8 +43,8 @@ only copy of anything and may be deleted to reclaim space at any time.
 _Avoid_: Cache, preview, rendition
 
 **Enrichment**:
-What a model read out of a Document — its title, date, sender, deadlines,
-keywords, summary and Transcription. Unlike a Derived artifact, an Enrichment
+What a model read out of a Document — its title, date, sender, keywords,
+summary and Transcription. Unlike a Derived artifact, an Enrichment
 cannot be computed again: a different model, or the same model on a different
 day, produces a different reading. The one you have was made once and is gone
 if deleted, so every Enrichment records which model produced it, the address

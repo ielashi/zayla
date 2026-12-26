@@ -19,9 +19,6 @@ export type OwnerFields = { date: string | null };
 /** A party to the document. organization is primary; person is "" when not named. */
 export type Party = { organization: string; person: string };
 
-/** A date by which some action is required (payment due, appeal period, appointment…). */
-export type Deadline = { label: string; date: string };
-
 /**
  * The record the gallery consumes: catalog fields plus extracted metadata
  * (null until enriched).
@@ -48,7 +45,6 @@ export type ApiDocument = {
   summary: string | null;
   sender: Party | null;
   receiver: Party | null;
-  deadlines: Deadline[];
   /**
    * The model that made the Document's reading, or the backend an older
    * Enrichment named instead; null when it has none, or none is recorded.

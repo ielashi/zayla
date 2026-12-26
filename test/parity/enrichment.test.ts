@@ -243,6 +243,58 @@ test("an image goes to the Provider as an image, with the instructions as the sy
   });
 });
 
+test("the instructions sent to a Provider don't ask for deadlines", async () => {
+  const provider = fakeProvider();
+  library = await newLibrary();
+  await writeUser(library, {
+    username: "owner",
+    provider: { baseUrl: provider.baseUrl, model: "gemma" },
+  });
+  const hash = await writeDocument(library, {
+    filename: "scan.png",
+    content: "PNGDATA",
+  });
+
+  expect((await writer.run(library, ["enrich", hash])).exitCode).toBe(0);
+
+  const system = String(provider.requests[0]?.body.messages?.[0]?.content);
+  expect(system).toContain("summary");
+  expect(system).not.toMatch(/deadline/i);
+});
+
+test("deadlines a Document's file holds survive a re-reading, even by a model that gives others", async () => {
+  // A model may answer with deadlines nobody asked it for.
+  const provider = fakeProvider(
+    JSON.stringify({
+      ...JSON.parse(reading({ title: { EN: "New reading" } })),
+      deadlines: [{ label: "Appeal", date: "2027-01-01" }],
+    }),
+  );
+  library = await newLibrary();
+  await writeUser(library, {
+    username: "owner",
+    provider: { baseUrl: provider.baseUrl, model: "gemma" },
+  });
+  const held = await writeDocument(library, {
+    filename: "invoice.png",
+    content: "an invoice",
+    title: "Old reading",
+    deadlines: [{ label: "Pay", date: "2026-03-01" }],
+  });
+  const without = await writeDocument(library, {
+    filename: "letter.png",
+    content: "a letter",
+  });
+
+  for (const hash of [held, without])
+    expect((await writer.run(library, ["enrich", hash])).exitCode).toBe(0);
+
+  const file = await documentFile(held);
+  expect(file.texts).toMatchObject({ EN: { title: "New reading" } });
+  expect(file.deadlines).toEqual([{ label: "Pay", date: "2026-03-01" }]);
+  expect(await documentFile(without)).not.toHaveProperty("deadlines");
+});
+
 test("a PDF goes to the Provider as a file, not as images", async () => {
   const provider = fakeProvider();
   library = await newLibrary();
