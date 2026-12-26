@@ -43,8 +43,25 @@
   :is(.same-as, .setup-step) :is(.prov-kind label, .prov-check) {
     min-height: 44px;
   }
-  .prov-model {
+  .prov-model,
+  .date-input,
+  .date-row .date-actions button {
+    min-width: 44px;
     min-height: 44px;
+  }
+  /* Set within a line of text, so what grows is where they can be tapped, not
+     the room they take. */
+  .settings-link,
+  .retry-part,
+  .date-edit {
+    position: relative;
+  }
+  :is(.settings-link, .retry-part, .date-edit)::after {
+    content: "";
+    position: absolute;
+    inset: 50% -11px;
+    height: 44px;
+    transform: translateY(-50%);
   }
   .icon-btn,
   .p-close,
@@ -56,6 +73,7 @@
   }
   select,
   .search input,
+  .date-input,
   .same-as select,
   .same-as input,
   .gate-pw input,
