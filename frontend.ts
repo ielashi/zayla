@@ -14,6 +14,7 @@ import { lacks, partToRead, type ReadingPart } from "./src/reading.ts";
 import {
   DESTINATIONS,
   type Destination,
+  destination,
   entityPath,
   listedUnder,
   type Route,
@@ -183,6 +184,7 @@ async function load() {
     (await provider.json()) as { provider: ApiProvider | null }
   ).provider;
   state.loaded = true;
+  restoreSearch(); // a reload comes back to what it was showing
   renderNav(); // the shortcuts arrive with the data
   render();
   if (state.route.at === "entity") loadEntity(state.route.id);
@@ -276,11 +278,16 @@ let searchSeq = 0;
  * pause in typing, and straight away when the Library changes under a search.
  * An answer arriving after a newer query was sent is dropped, so a slow answer
  * for "ta" never replaces the one for "tax".
+ *
+ * What a search finds is Documents, so an answer to one typed anywhere else
+ * leads to them. That happens once, with the first answer: the page the search
+ * began on is then one step back, however much is typed after.
  */
 async function runSearch() {
   clearTimeout(searchTimer);
   const seq = ++searchSeq;
   const q = state.q.trim();
+  if (state.route.at === "documents") rememberSearch();
   if (!q) {
     state.hits = null;
     render();
@@ -292,11 +299,46 @@ async function runSearch() {
     const hits = (await res.json()) as ApiSearchHit[];
     if (seq !== searchSeq) return;
     state.hits = hits;
-    render();
+    if (state.route.at === "documents") render();
+    else {
+      history.pushState({ q: state.q }, "", destination("documents").path);
+      show();
+      scrollTo(0, 0);
+    }
   } catch (err) {
     if (seq === searchSeq)
       toast(`Search failed: ${(err as Error).message}`, true);
   }
+}
+
+/**
+ * Keep the query with the Documents' own entry in the browser's history, so
+ * that coming back to them comes back to what was found.
+ */
+const rememberSearch = () => history.replaceState({ q: state.q }, "");
+
+/**
+ * Put the search back to what belongs to the address: the query kept with the
+ * Documents, and none anywhere else, where it would go on counting Documents
+ * the page doesn't show.
+ */
+function restoreSearch() {
+  const q =
+    state.route.at === "documents"
+      ? ((history.state as { q?: string } | null)?.q ?? "")
+      : "";
+  if (q === state.q) return;
+  setQuery(q);
+  el<HTMLInputElement>("q").value = q;
+  expandSearch(q !== "");
+  void runSearch();
+}
+
+/** Take a new query, and the order that goes with having one. */
+function setQuery(q: string) {
+  state.sort = sortAfterTyping(state.q, q, state.sort);
+  state.q = q;
+  syncSortControl();
 }
 
 /** Re-ask the current search, when what the Library holds has changed under it. */
@@ -400,6 +442,7 @@ function renderShortcuts() {
  */
 function show() {
   state.route = addressedRoute();
+  restoreSearch();
   // An entity's page is read per address; every other view is already in hand.
   if (state.route.at !== "entity") state.entity = null;
   else if (state.entity?.id !== state.route.id) loadEntity(state.route.id);
@@ -436,8 +479,7 @@ document.addEventListener("click", (e) => {
 function render() {
   const list = visible();
   // The count is a fact about the whole Library, so the sidebar shows it
-  // whichever destination is being viewed — as does the search it reflects. A
-  // phone has no sidebar, and shows it above the Documents alone.
+  // whichever destination is being viewed. A phone has no sidebar, and shows it above the Documents alone.
   const count = state.docs.length
     ? `${list.length}${list.length !== state.docs.length ? ` of ${state.docs.length}` : ""} ${documentWord(state.docs.length)}`
     : "";
@@ -1585,14 +1627,11 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   controls[to]?.focus();
 });
-// Search and sort read the whole Library, not the destination being viewed, so
-// they stay in the header and only re-render — the count reflects a query from
-// anywhere, and the Document view shows the result when you reach it.
+// Search reads the whole Library, not the destination being viewed, so it stays
+// in the header everywhere, and leads to the Documents it finds.
 el<HTMLInputElement>("q").addEventListener("input", (e) => {
   const q = (e.target as HTMLInputElement).value;
-  state.sort = sortAfterTyping(state.q, q, state.sort);
-  state.q = q;
-  syncSortControl();
+  setQuery(q);
   clearTimeout(searchTimer);
   // Clearing the box shows the whole Library at once; there is nothing to ask.
   if (!q.trim()) void runSearch();

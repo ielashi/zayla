@@ -66,6 +66,9 @@ standalone binaries on GitHub Releases.
 - **Arabic and other right-to-left text reads in its own direction**: titles,
   summaries, names and the passages a search finds. Its punctuation no longer
   lands at the wrong end of the line.
+- **Searching from Organizations, People or anyone's page shows the Documents
+  it finds**, where before nothing on the page changed. Going back returns to
+  the page you searched from, and coming back to a search finds it as it was.
 
 ## [0.5.0] - 2026-12-20
 
