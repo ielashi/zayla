@@ -10,6 +10,7 @@ import { type Html, type HtmlValue, html, join, setHtml } from "./src/html.ts";
 import { languageList } from "./src/language-list.ts";
 import { languageName, TESTED_LANGUAGES } from "./src/languages.ts";
 import { modelField } from "./src/model-field.ts";
+import { splitField } from "./src/names.ts";
 import { lacks, partToRead, type ReadingPart } from "./src/reading.ts";
 import {
   DESTINATIONS,
@@ -251,6 +252,28 @@ async function reloadBrowse() {
   if (state.route.at === "entity") await loadEntity(state.route.id);
 }
 
+/**
+ * Re-read which entity each name in a Document leads to, which is what a Merge
+ * made or taken back changes. The Documents themselves are as they were, so
+ * only that is taken from the answer; one that fails leaves the links as they
+ * stood.
+ */
+async function reloadNames() {
+  try {
+    const res = await fetch("/api/documents");
+    if (!res.ok) return;
+    const fresh = new Map(
+      ((await res.json()) as ApiDocument[]).map((d) => [d.hash, d.names]),
+    );
+    for (const d of state.docs) d.names = fresh.get(d.hash) ?? d.names;
+  } catch {
+    return;
+  }
+  // A Document opened meanwhile, unless its date is being changed.
+  const open = state.docs.find((d) => d.hash === openHash);
+  if (open && !el("panel").querySelector(".date-form")) drawPanel(open);
+}
+
 // Search is no longer the only way into the Library — browsing by Person and
 // Organization sits alongside it, see ADR-0001 — but it still reads the whole
 // Library rather than the destination being viewed. The matching happens on the
@@ -471,7 +494,11 @@ document.addEventListener("click", (e) => {
   if (link.origin !== location.origin) return;
   if (resolveRoute(link.pathname).at === "not-found") return;
   e.preventDefault();
+  const fromDocument = el("panel").contains(link);
+  if (fromDocument) closeDoc();
   navigate(link.pathname);
+  // Its page is read from the top, wherever the Document was opened from.
+  if (fromDocument) scrollTo(0, 0);
 });
 
 // ---- rendering ------------------------------------------------------------
@@ -1103,7 +1130,7 @@ async function confirmSameAs() {
     `${isolate(body.absorbed.displayName)} is now ${isolate(body.survivor.displayName)} — ${documentsLine(body.survivor.documents)}`,
   );
   navigate(entityPath(held.page.kind, body.survivor.id));
-  await reloadBrowse();
+  await Promise.all([reloadBrowse(), reloadNames()]);
 }
 
 /**
@@ -1133,7 +1160,7 @@ async function takeMergeBack(absorbed: number) {
   toast(
     `${isolate(body.restored.displayName)} is a name of its own again — ${documentsLine(body.restored.documents)}`,
   );
-  await reloadBrowse();
+  await Promise.all([reloadBrowse(), reloadNames()]);
 }
 
 sameAsWho.addEventListener("change", renderNameChoice);
@@ -1213,17 +1240,33 @@ function drawPanel(d: ApiDocument) {
   const panel = el("panel");
   const hasPreview = pagesHtml(d) !== null;
 
-  const fmtParty = (p: Party | null) =>
-    p &&
-    (p.organization || p.person) &&
-    html`${bdi(p.organization || p.person || "")}${p.organization && p.person && html` (${bdi(p.person)})`}`;
+  const named = (field: string, kind: EntityKind) =>
+    html`<bdi>${splitField(field, kind, d.names).map(({ text, id }) =>
+      id === null
+        ? text
+        : html`<a class="name-link" href="${entityPath(kind, id)}">${bdi(text)}</a>`,
+    )}</bdi>`;
+  const fmtParty = (p: Party | null) => {
+    if (!p) return null;
+    const organization =
+      p.organization && named(p.organization, "organization");
+    const person = p.person && named(p.person, "person");
+    if (organization && person) return html`${organization} (${person})`;
+    return organization || person;
+  };
   const from = fmtParty(d.sender);
   const to = fmtParty(d.receiver);
   const kv: [label: string, value: HtmlValue][] = [];
   if (from) kv.push(["From", from]);
   if (to) kv.push(["To", to]);
   if (d.people?.length)
-    kv.push(["People", join(d.people.map(bdi), html`<br>`)]);
+    kv.push([
+      "People",
+      join(
+        d.people.map((name) => named(name, "person")),
+        html`<br>`,
+      ),
+    ]);
   kv.push(["Date", html`<div class="date-row">${dateView(d)}</div>`]);
   if (d.languages?.length) kv.push(["Languages", d.languages.join(", ")]);
 

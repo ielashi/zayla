@@ -22,6 +22,7 @@ function doc(over: Partial<ApiDocument> = {}): ApiDocument {
     summary: null,
     sender: null,
     receiver: null,
+    names: [],
     readBy: null,
     transcription: null,
     pages: 1,

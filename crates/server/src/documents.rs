@@ -15,6 +15,7 @@ use zayla_core::documents::has_transcription;
 use zayla_core::files;
 use zayla_core::files::document::Party;
 use zayla_core::library::Document;
+use zayla_core::naming::NameInDocument;
 use zayla_core::render::{self, Renderer, page_count};
 
 use crate::session::SignedIn;
@@ -53,9 +54,18 @@ pub struct ApiDocument {
     pub summary: Option<String>,
     pub sender: Option<Party>,
     pub receiver: Option<Party>,
+    pub names: Vec<ApiName>,
     pub read_by: Option<String>,
     pub transcription: Option<ApiTranscription>,
     pub pages: Option<u32>,
+}
+
+/// A name the Document writes, and the entity whose page it leads to.
+#[derive(Debug, Serialize)]
+pub struct ApiName {
+    pub name: String,
+    pub kind: &'static str,
+    pub id: u64,
 }
 
 /// That a Document has a Transcription, and which model made it, when that
@@ -68,8 +78,15 @@ pub struct ApiTranscription {
 
 impl ApiDocument {
     /// `d`, of the Library at `root`, as a user reading in `languages` is
-    /// shown it. It looks at files, and may have `renderer` count its pages.
-    pub fn new(root: &FsPath, d: &Document, languages: &[String], renderer: &dyn Renderer) -> Self {
+    /// shown it, with the `names` it writes. It looks at files, and may have
+    /// `renderer` count its pages.
+    pub fn new(
+        root: &FsPath,
+        d: &Document,
+        names: Vec<NameInDocument>,
+        languages: &[String],
+        renderer: &dyn Renderer,
+    ) -> Self {
         let shown = d.shown_text(languages);
         let f = &d.file;
         ApiDocument {
@@ -90,6 +107,14 @@ impl ApiDocument {
             summary: shown.map(|t| t.summary.clone()).filter(|s| !s.is_empty()),
             sender: f.sender.clone(),
             receiver: f.receiver.clone(),
+            names: names
+                .into_iter()
+                .map(|n| ApiName {
+                    name: n.name,
+                    kind: n.kind.as_str(),
+                    id: n.id,
+                })
+                .collect(),
             read_by: d.read_by().map(str::to_owned),
             transcription: has_transcription(root, &d.hash).then(|| ApiTranscription {
                 read_by: f.transcription.as_ref().map(|t| t.model.clone()),
@@ -101,11 +126,22 @@ impl ApiDocument {
 
 /// `d` as the gallery gets it, looked up off the async runtime.
 pub async fn api_document(state: &AppState, d: Document, languages: Vec<String>) -> Value {
-    let root = state.library().root().to_owned();
+    let (root, names) = {
+        let library = state.library();
+        let naming = library.naming();
+        let names = naming.names_in(&d.file, &naming.answers_for());
+        (library.root().to_owned(), names)
+    };
     let renderer = state.renderer.clone();
     tokio::task::spawn_blocking(move || {
-        serde_json::to_value(ApiDocument::new(&root, &d, &languages, renderer.as_ref()))
-            .unwrap_or(Value::Null)
+        serde_json::to_value(ApiDocument::new(
+            &root,
+            &d,
+            names,
+            &languages,
+            renderer.as_ref(),
+        ))
+        .unwrap_or(Value::Null)
     })
     .await
     .unwrap_or(Value::Null)
@@ -115,15 +151,21 @@ pub async fn api_document(state: &AppState, d: Document, languages: Vec<String>)
 async fn list(State(state): State<AppState>, SignedIn(user): SignedIn) -> Response {
     let (root, documents) = {
         let library = state.library();
-        let documents: Vec<Document> = library.list_documents().into_iter().cloned().collect();
+        let naming = library.naming();
+        let answers = naming.answers_for();
+        let documents: Vec<(Document, Vec<NameInDocument>)> = library
+            .list_documents()
+            .into_iter()
+            .map(|d| (d.clone(), naming.names_in(&d.file, &answers)))
+            .collect();
         (library.root().to_owned(), documents)
     };
     let languages = user.reading_languages();
     let renderer = state.renderer.clone();
     let listed = tokio::task::spawn_blocking(move || {
         documents
-            .iter()
-            .map(|d| ApiDocument::new(&root, d, &languages, renderer.as_ref()))
+            .into_iter()
+            .map(|(d, names)| ApiDocument::new(&root, &d, names, &languages, renderer.as_ref()))
             .collect::<Vec<_>>()
     })
     .await;
