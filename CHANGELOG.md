@@ -90,6 +90,11 @@ standalone binaries on GitHub Releases.
   lockout, and passkeys and browsers already signed in are unaffected.
 - **A very long, narrow PDF page no longer uses up the server's memory.** It is
   drawn whole at a smaller size. Ordinary pages look as they did.
+- **Registering apps and starting passkey sign-ins can no longer use up the
+  server's memory.** Zayla now limits how large an app's registration may be
+  and how many registrations and unfinished sign-ins it remembers. An app that
+  isn't connected may have to be added again after a week unused, or sooner if
+  very many others register. Apps already connected keep working.
 
 ## [0.5.0] - 2026-12-20
 

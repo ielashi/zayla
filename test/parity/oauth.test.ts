@@ -474,3 +474,177 @@ test("/mcp takes only POST from a connected agent", async () => {
   expect(got.status).toBe(405);
   expect(got.headers.get("Allow")).toBe("POST");
 });
+
+/** How many registered clients the server holds. */
+const MAX_CLIENTS = 500;
+
+/** Register enough other clients to push out every one that may be let go of. */
+async function registerCrowd(zayla: RunningZayla) {
+  for (let sent = 0; sent < MAX_CLIENTS; sent += 50) {
+    const statuses = await Promise.all(
+      Array.from({ length: 50 }, async () => {
+        const res = await register(zayla);
+        await res.arrayBuffer();
+        return res.status;
+      }),
+    );
+    // A crowd keeps nobody from registering, itself included.
+    expect(new Set(statuses)).toEqual(new Set([201]));
+  }
+}
+
+/** Whether `client` can still open an approval page, which this opens, so it counts as a use. */
+async function isRegistered(
+  zayla: RunningZayla,
+  session: string,
+  client: string,
+) {
+  const page = await authorize(zayla, session, { client_id: client });
+  if (page.status !== 200)
+    expect(await page.text()).toContain(
+      "registered with Zayla. Try connecting",
+    );
+  return page.status === 200;
+}
+
+test("a registration may carry metadata Zayla doesn't use, and several addresses", async () => {
+  const { zayla } = await start();
+  const redirect_uris = Array.from(
+    { length: 10 },
+    (_, i) => `http://127.0.0.1:${33418 + i}/callback`,
+  );
+
+  const res = await register(zayla, {
+    client_name: "Example Agent",
+    client_uri: "https://agent.example.org",
+    logo_uri: "https://agent.example.org/logo.png",
+    contacts: ["support@agent.example.org"],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: "none",
+    scope: "openid profile",
+    software_id: crypto.randomUUID(),
+    software_version: "1.2.3",
+    software_statement: "x".repeat(8000),
+    redirect_uris,
+  });
+  expect(res.status).toBe(201);
+  expect(await res.json()).toMatchObject({ redirect_uris });
+});
+
+test("a registration that is too large, or has too many or too long addresses, is refused", async () => {
+  const { zayla } = await start();
+  const addressOf = (length: number) => REDIRECT_URI.padEnd(length, "x");
+  expect(
+    (await register(zayla, { redirect_uris: [addressOf(512)] })).status,
+  ).toBe(201);
+
+  for (const [client, error, error_description] of [
+    [
+      { redirect_uris: [REDIRECT_URI], client_uri: "x".repeat(17_000) },
+      "invalid_client_metadata",
+      "a registration can be at most 16384 bytes",
+    ],
+    [
+      { redirect_uris: Array(11).fill(REDIRECT_URI) },
+      "invalid_redirect_uri",
+      "a client can have at most 10 redirect_uris, each at most 512 bytes",
+    ],
+    [
+      { redirect_uris: [REDIRECT_URI, addressOf(513)] },
+      "invalid_redirect_uri",
+      "a client can have at most 10 redirect_uris, each at most 512 bytes",
+    ],
+  ] as const) {
+    const refused = await register(zayla, client);
+    expect(refused.status).toBe(400);
+    expect(refused.headers.get("Cache-Control")).toBe("no-store");
+    expect(await refused.json()).toEqual({ error, error_description });
+  }
+});
+
+test("a Connection keeps working once its client is no longer held", async () => {
+  const { zayla } = await start(writer);
+  const session = await signIn(zayla, PASSWORD);
+  const client = await clientId(zayla);
+  const { code, verifier } = await approve(zayla, session, client);
+  await registerCrowd(zayla);
+  expect(await isRegistered(zayla, session, client)).toBe(false);
+
+  const readsWith = async (accessToken: string) =>
+    (
+      await fetch(`${zayla.url}/mcp`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      })
+    ).status;
+  type Tokens = { access_token: string; refresh_token: string };
+  const exchanged = await token(zayla, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT_URI,
+    client_id: client,
+    code_verifier: verifier,
+  });
+  expect(exchanged.status).toBe(200);
+  const first = (await exchanged.json()) as Tokens;
+  expect(await readsWith(first.access_token)).toBe(200);
+
+  const refreshed = await token(zayla, {
+    grant_type: "refresh_token",
+    refresh_token: first.refresh_token,
+    client_id: client,
+  });
+  expect(refreshed.status).toBe(200);
+  const second = (await refreshed.json()) as Tokens;
+  expect(await readsWith(second.access_token)).toBe(200);
+  expect(await isRegistered(zayla, session, client)).toBe(false);
+});
+
+test("a crowd of registrations leaves a client with an approval page open alone", async () => {
+  const { zayla } = await start(writer);
+  const session = await signIn(zayla, PASSWORD);
+  const idle = await clientId(zayla);
+  const asking = await clientId(zayla);
+  const page = await authorize(zayla, session, { client_id: asking });
+  const request = requestOn(await page.text());
+
+  await registerCrowd(zayla);
+
+  expect(await isRegistered(zayla, session, idle)).toBe(false);
+  expect(await isRegistered(zayla, session, asking)).toBe(true);
+  const allowed = await answer(zayla, session, request);
+  expect(allowed.status).toBe(303);
+  expect(allowed.headers.get("Location")).toContain("code=");
+});
+
+test("a state too long to hold, or a challenge S256 can't have made, is sent back", async () => {
+  const { zayla } = await start();
+  const session = await signIn(zayla, PASSWORD);
+  const client = await clientId(zayla);
+  const longest = "s".repeat(4096);
+  expect(
+    (await authorize(zayla, session, { client_id: client, state: longest }))
+      .status,
+  ).toBe(200);
+
+  for (const [params, error_description] of [
+    [{ state: `${longest}s` }, "state can be at most 4096 bytes"],
+    [{ code_challenge: "x".repeat(44) }, "PKCE with S256 is required"],
+  ] as const)
+    expect(
+      sentBack(
+        await authorize(zayla, session, { client_id: client, ...params }),
+      ),
+    ).toEqual({
+      error: "invalid_request",
+      error_description,
+      state: "state" in params ? params.state : "xyz",
+      iss: ZAYLA_URL,
+    });
+});
