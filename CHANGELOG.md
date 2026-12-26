@@ -5,6 +5,16 @@ Notable changes to Zayla, newest first. Versions follow
 Docker image at `ghcr.io/ielashi/zayla` and, from the Rust rewrite on, as
 standalone binaries on GitHub Releases.
 
+## [Unreleased]
+
+### Changed
+
+- The recommended model for OpenRouter is now `google/gemini-3.5-flash-lite`
+  instead of `google/gemini-3.6-flash`. In our tests on 50 demo documents it
+  read about as well, for roughly a quarter of the cost and in a third of the
+  time. A model you have already saved stays as it is; to switch, pick the new
+  one in Settings.
+
 ## [0.5.0] - 2026-12-20
 
 Zayla's server and `zayla` command are rewritten in Rust
