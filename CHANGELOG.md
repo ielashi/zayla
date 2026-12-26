@@ -59,6 +59,11 @@ standalone binaries on GitHub Releases.
   due". An agent that relied on it can look for dates in the summary or the
   transcription.
 
+### Fixed
+
+- Setup and the sign-in page scroll when they are taller than the screen. On a
+  small phone, or one held sideways, Finish and Skip could not be reached.
+
 ## [0.5.0] - 2026-12-20
 
 Zayla's server and `zayla` command are rewritten in Rust
