@@ -435,7 +435,10 @@ test("an address that cannot list its models says so, rather than offering none"
   });
 
   expect(res.status).toBe(502);
-  expect(((await res.json()) as { error: string }).error).toBeTruthy();
+  // Named once and in plain words; the error behind it is for the log.
+  expect(await res.json()).toEqual({
+    error: "http://127.0.0.1:1/v1 could not be reached",
+  });
 });
 
 /**

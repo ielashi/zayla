@@ -15,6 +15,12 @@ test("every offered language is an ISO 639-1 language with a name, offered once"
   expect(new Set(OFFERED_LANGUAGES).size).toBe(OFFERED_LANGUAGES.length);
 });
 
+test("a code with no known name is shown as it is", () => {
+  expect(languageName("AR")).toBe("Arabic");
+  for (const code of ["XX", "QQQ", "not a code", ""])
+    expect(languageName(code)).toBe(code);
+});
+
 test("the tested languages are English, German and Arabic, all offered", () => {
   expect([...TESTED_LANGUAGES]).toEqual(["EN", "DE", "AR"]);
   for (const code of TESTED_LANGUAGES)

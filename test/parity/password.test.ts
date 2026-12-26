@@ -124,8 +124,8 @@ test("a wrong password is refused, saying no more than when nobody has a passwor
     expect(res.status).toBe(401);
     expect(setSessionCookie(res)).toBe("");
   }
-  expect(await wrong.json()).toEqual({ error: "wrong password" });
-  expect(await noPassword.json()).toEqual({ error: "wrong password" });
+  expect(await wrong.json()).toEqual({ error: "Wrong password" });
+  expect(await noPassword.json()).toEqual({ error: "Wrong password" });
   expect((await passwordLogin(zayla, 12345678)).status).toBe(401);
 });
 

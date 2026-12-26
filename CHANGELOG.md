@@ -77,6 +77,10 @@ standalone binaries on GitHub Releases.
   piece, and the small links and date controls are easier to tap.
 - **The names in a document's details are links**, each to the page of the
   person or organization it names.
+- **Plainer words**: a document's format and languages are named ("JPEG image",
+  "Arabic") and its hash is gone, a provider that can't be reached is reported
+  without the raw error, which goes to the server's log, and the browser's tab
+  names the page.
 - **"Same as…" opens with nobody chosen**, so saving can't merge someone with
   whoever happened to be first in the list.
 

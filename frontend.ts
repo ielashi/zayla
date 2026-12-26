@@ -6,6 +6,7 @@ import { bdi, isolate } from "./src/bidi.ts";
 import { listedEntities } from "./src/browse.ts";
 import { formatDate } from "./src/dates.ts";
 import { tabFor, wrapFocus } from "./src/focus.ts";
+import { formatName } from "./src/formats.ts";
 import { type Html, type HtmlValue, html, join, setHtml } from "./src/html.ts";
 import { languageList } from "./src/language-list.ts";
 import { languageName, TESTED_LANGUAGES } from "./src/languages.ts";
@@ -503,7 +504,21 @@ document.addEventListener("click", (e) => {
 
 // ---- rendering ------------------------------------------------------------
 
+/** Name the page in the browser's tab and history; signed out, only Zayla. */
+function titlePage() {
+  const { route } = state;
+  const covered = [gate, setup].some((c) => c.classList.contains("on"));
+  let page = "";
+  if (covered) {
+    // Whose page this is waits until someone has signed in.
+  } else if (route.at === "organizations") page = "Organizations";
+  else if (route.at === "people") page = "People";
+  else if (route.at === "entity") page = state.entity?.page?.displayName ?? "";
+  document.title = page ? `${page} · Zayla` : "Zayla";
+}
+
 function render() {
+  titlePage();
   const list = visible();
   // The count is a fact about the whole Library, so the sidebar shows it
   // whichever destination is being viewed. A phone has no sidebar, and shows it above the Documents alone.
@@ -711,7 +726,7 @@ function documentCard(d: ApiDocument): HTMLButtonElement {
   const overlay = enriching
     ? html`<div class="working"><div class="spinner"></div>Processing…</div>`
     : errored || detailsFailed
-      ? html`<div class="working err"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg><span>Processing failed<br><span class="retry-hint">${errored ? "click to retry" : "open to retry"}</span></span></div>`
+      ? html`<div class="working err"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg><span>Processing failed<br><span class="retry-hint">${errored ? "tap to retry" : "open to retry"}</span></span></div>`
       : queued
         ? html`<div class="working wait">Queued to be processed</div>`
         : waiting &&
@@ -1268,7 +1283,8 @@ function drawPanel(d: ApiDocument) {
       ),
     ]);
   kv.push(["Date", html`<div class="date-row">${dateView(d)}</div>`]);
-  if (d.languages?.length) kv.push(["Languages", d.languages.join(", ")]);
+  if (d.languages?.length)
+    kv.push(["Languages", d.languages.map(languageName).join(", ")]);
 
   setHtml(
     panel,
@@ -1285,12 +1301,12 @@ function drawPanel(d: ApiDocument) {
     <div class="p-sec">
       <h3>File</h3>
       <dl class="kv">
-        <dt>Format</dt><dd>${d.mime}</dd>
+        <dt>Format</dt><dd>${formatName(d.mime, d.ext)}</dd>
         <dt>Size</dt><dd class="mono">${fmtSize(d.bytes)}</dd>
         <dt>Added</dt><dd>${formatDate(d.addedAt)}</dd>
         <dt>Status</dt><dd>${STATUS_WORDS[lacks(d)]}</dd>
       </dl>
-      <div class="p-file">${bdi(d.filename)} · ${d.hash.slice(0, 16)}…</div>
+      <div class="p-file">${bdi(d.filename)}</div>
     </div>
     <div class="p-bar" id="p-bar"></div>`,
   );
@@ -2654,6 +2670,7 @@ function showGate(needsSetup: boolean) {
   gateBtn.disabled = false;
   gatePwBtn.disabled = false;
   gate.classList.add("on");
+  titlePage();
 }
 
 function enterApp() {
@@ -2684,6 +2701,7 @@ async function refreshAuth() {
     else showGate(me.needsSetup);
   } catch {
     gate.classList.add("on");
+    titlePage();
     setGateStatus("Couldn't reach the server.", true);
   }
 }
