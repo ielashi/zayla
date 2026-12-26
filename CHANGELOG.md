@@ -63,6 +63,9 @@ standalone binaries on GitHub Releases.
 
 - Setup and the sign-in page scroll when they are taller than the screen. On a
   small phone, or one held sideways, Finish and Skip could not be reached.
+- **Arabic and other right-to-left text reads in its own direction**: titles,
+  summaries, names and the passages a search finds. Its punctuation no longer
+  lands at the wrong end of the line.
 
 ## [0.5.0] - 2026-12-20
 
