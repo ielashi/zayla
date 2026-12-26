@@ -38,6 +38,7 @@ pub mod frontend;
 pub mod mcp;
 pub mod oauth;
 mod page;
+mod password_limits;
 pub mod provider;
 pub mod reading_languages;
 pub mod search;

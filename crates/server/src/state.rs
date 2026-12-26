@@ -10,6 +10,7 @@ use zayla_core::render::{MuPdf, Renderer};
 
 use crate::auth::Ceremonies;
 use crate::oauth::Grants;
+use crate::password_limits::PasswordLimits;
 
 /// The app's state. The Library sits behind a lock held only briefly: a
 /// handler that does slow work (running a renderer, calling a Provider)
@@ -29,6 +30,8 @@ pub struct AppState {
     pub(crate) setup_code: Option<Arc<str>>,
     /// Connected apps' clients, codes and access tokens, in memory only.
     pub(crate) grants: Arc<Grants>,
+    /// What every handler that hashes a password goes through.
+    pub(crate) password_limits: Arc<PasswordLimits>,
 }
 
 impl AppState {
@@ -44,6 +47,7 @@ impl AppState {
             ceremonies: Arc::default(),
             setup_code,
             grants: Arc::default(),
+            password_limits: Arc::default(),
         }
     }
 
