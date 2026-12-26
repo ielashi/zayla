@@ -46,6 +46,8 @@ standalone binaries on GitHub Releases.
   read about as well, for roughly a quarter of the cost and in a third of the
   time. A model you have already saved stays as it is; to switch, pick the new
   one in Settings.
+- **The pages for approving an app and for a wrong address look like the rest
+  of Zayla**, in light and dark.
 
 ### Removed
 
