@@ -23,9 +23,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use crate::files;
-use crate::files::document::{
-    Deadline, Enrichment, Party, Status, TranscriptionProvenance, WrittenText,
-};
+use crate::files::document::{Enrichment, Party, Status, TranscriptionProvenance, WrittenText};
 use crate::js_compat;
 use crate::library::Library;
 use crate::provider::{JsonBody, SavedProvider, unreachable};
@@ -126,7 +124,6 @@ pub struct ReadFields {
     pub people: Vec<String>,
     pub sender: Party,
     pub receiver: Party,
-    pub deadlines: Vec<Deadline>,
     /// `yyyy-mm-dd`, or None when it has no clear date.
     pub date: Option<String>,
     /// Uppercase codes.
@@ -167,7 +164,6 @@ is genuinely absent, use an empty array, an empty string, or null for the date.
 Pay particular attention to identifying:
 1. sender — who issued the document. The organization matters most: give the top-level institution, company, or authority (e.g. 'Stadt Porto'), NOT a department or sub-unit within it. Add the signing or contact person's name only if one is given, and name exactly ONE person: where several people signed, give the one who signed first, and never put two names in that field.
 2. receiver — who the document is directed at (the addressee), same organization rule and the same one-person rule.
-3. deadlines — every date by which an action is required (payment due, appeal period, appointment, expiry that demands action), each with a short label.
 The title must be short and state the document's absolute key point, and MUST NOT exceed 60 characters in any language.
 Keywords are search terms, not a summary. They are never shown to anyone — their only job is to let someone find this document by typing a word they remember. So:
 - Do NOT repeat words that already appear in the title or summary; those are searched anyway and a keyword that echoes them is wasted.
@@ -203,7 +199,6 @@ fn json_shape(codes: &[String]) -> String {
 - people: array of strings
 - sender: object {{ \"organization\": string, \"person\": string }} — issuing party; organization is the top-level institution/company/authority (not a department within it), person optional and exactly one name (never two); empty strings when absent
 - receiver: object {{ \"organization\": string, \"person\": string }} — the addressee, same organization and one-person rules; empty strings when absent
-- deadlines: array of objects, each {{ \"label\": string, \"date\": ISO \"yyyy-mm-dd\" string }}
 - date: ISO \"yyyy-mm-dd\" string, or null
 - languages: array of uppercase language codes (e.g. \"DE\", \"EN\", \"AR\")
 - keywords: array of search terms, per the keyword rule above
@@ -415,25 +410,11 @@ pub fn parse_read_fields(json: &str, languages: &[String]) -> Result<ReadFields,
         organization: text_or_empty(v.as_object().and_then(|p| p.get("organization"))),
         person: text_or_empty(v.as_object().and_then(|p| p.get("person"))),
     };
-    let deadlines = field("deadlines")
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter(|d| d.is_object() || d.is_array())
-                .map(|d| Deadline {
-                    label: text_or_empty(d.get("label")),
-                    date: text_or_empty(d.get("date")),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
     Ok(ReadFields {
         texts: texts_of(field("title"), field("summary"), languages.first()),
         people: strings(field("people")),
         sender: party(field("sender")),
         receiver: party(field("receiver")),
-        deadlines,
         date: field("date")
             .as_str()
             .filter(|d| !d.is_empty())
@@ -552,7 +533,6 @@ impl Library {
         file.keywords = Some(m.keywords);
         file.sender = Some(m.sender);
         file.receiver = Some(m.receiver);
-        file.deadlines = Some(m.deadlines);
         file.enrichment = Some(Enrichment {
             text_source: Some("vision".into()),
             base_url: Some(provider.base_url.clone()),
@@ -618,7 +598,7 @@ mod tests {
             "Here you go:\n```json\n{\"title\": {\"de \": \"Rechnung\", \"EN\": \"\"},\
              \"summary\": {\"EN\": \"An invoice.\", \"FR\": 7},\
              \"people\": [\"Ada\", 3], \"sender\": {\"organization\": \"Acme\"},\
-             \"receiver\": null, \"deadlines\": [{\"label\": \"Pay\", \"date\": \"2026-03-01\"}, \"x\"],\
+             \"receiver\": null,\
              \"date\": \"\", \"languages\": [\"de\"], \"keywords\": \"tax\"}\n```",
             &codes(&["EN"]),
         )
@@ -651,13 +631,6 @@ mod tests {
             }
         );
         assert_eq!(read.receiver, Party::default());
-        assert_eq!(
-            read.deadlines,
-            vec![Deadline {
-                label: "Pay".into(),
-                date: "2026-03-01".into()
-            }]
-        );
         assert_eq!(read.date, None);
         assert_eq!(read.languages, codes(&["DE"]));
         assert!(read.keywords.is_empty());

@@ -11,7 +11,7 @@ use axum::routing::{any, get};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use zayla_core::files;
-use zayla_core::files::document::{Deadline, Party};
+use zayla_core::files::document::Party;
 use zayla_core::library::Document;
 use zayla_core::render::{self, page_count};
 
@@ -51,7 +51,6 @@ pub struct ApiDocument {
     pub summary: Option<String>,
     pub sender: Option<Party>,
     pub receiver: Option<Party>,
-    pub deadlines: Vec<Deadline>,
     pub read_by: Option<String>,
     pub pages: Option<u32>,
 }
@@ -79,7 +78,6 @@ impl ApiDocument {
             summary: shown.map(|t| t.summary.clone()).filter(|s| !s.is_empty()),
             sender: f.sender.clone(),
             receiver: f.receiver.clone(),
-            deadlines: f.deadlines.clone().unwrap_or_default(),
             read_by: d.read_by().map(str::to_owned),
             pages,
         }

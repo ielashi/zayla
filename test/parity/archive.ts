@@ -72,7 +72,6 @@ export type ApiDocument = {
   summary: string | null;
   sender: { organization: string; person: string } | null;
   receiver: { organization: string; person: string } | null;
-  deadlines: { label: string; date: string }[];
   readBy: string | null;
   pages: number | null;
 };

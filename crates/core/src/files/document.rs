@@ -37,6 +37,8 @@ pub struct DocumentFile {
     pub receiver: Option<Party>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub people: Option<Vec<String>>,
+    /// Read by earlier versions; nothing reads or shows them now, but a file
+    /// that holds them keeps them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadlines: Option<Vec<Deadline>>,
     #[serde(skip_serializing_if = "Option::is_none")]

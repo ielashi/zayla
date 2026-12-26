@@ -35,6 +35,7 @@ test("a Document's details carry its catalog fields and everything its Enrichmen
       receiver: { person: "Jane Doe" },
       people: ["Erika Muster"],
       keywords: ["Mietvertrag", "Kaution"],
+      // Held by files earlier versions wrote; shown nowhere.
       deadlines: [{ label: "Pay the deposit", date: "2024-03-15" }],
       readBy: {
         model: "vision-model-1",
@@ -63,7 +64,6 @@ test("a Document's details carry its catalog fields and everything its Enrichmen
     summary: "A rental contract.",
     sender: { organization: "Hausverwaltung Müller", person: "Hans Müller" },
     receiver: { organization: "", person: "Jane Doe" },
-    deadlines: [{ label: "Pay the deposit", date: "2024-03-15" }],
     readBy: "vision-model-1",
     pages: 2,
   });
@@ -97,7 +97,6 @@ test("a Document still waiting to be read has its catalog fields and nothing inv
       summary: null,
       sender: null,
       receiver: null,
-      deadlines: [],
       readBy: null,
       pages: 1,
     },

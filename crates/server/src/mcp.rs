@@ -182,7 +182,7 @@ When nothing is found, retry with synonyms and with translations into the langua
 Each result has the document's hash, its title in the user's reading languages (null for a document not yet read), its date, its sender and receiver, and, for a document found only through its transcription, the passage that matched."#;
 
 /// What the get_document tool tells an agent it gives.
-const GET_DOCUMENT_DESCRIPTION: &str = r#"Open one document of the user's Zayla library and get everything Zayla's model read out of it: its title and summary in each of the user's reading languages (and "title"/"summary" in the one the user is shown), the languages it is written in, its date, sender, receiver, deadlines and keywords, the people and organizations it involves with the part each played, which model read it at which address and when ("readBy"), and whether it has a transcription and whether that transcription is complete.
+const GET_DOCUMENT_DESCRIPTION: &str = r#"Open one document of the user's Zayla library and get everything Zayla's model read out of it: its title and summary in each of the user's reading languages (and "title"/"summary" in the one the user is shown), the languages it is written in, its date, sender, receiver and keywords, the people and organizations it involves with the part each played, which model read it at which address and when ("readBy"), and whether it has a transcription and whether that transcription is complete.
 
 A document with "unread": true is still waiting to be read by a model: its fields are empty because nothing has been read out of it yet, not because the document is empty. Its original can still be opened with get_original."#;
 
@@ -541,7 +541,6 @@ fn document_out(library: &Library, document: &Document, languages: &[String]) ->
         "dateSetByOwner": f.owner.is_some(),
         "sender": party_out(f.sender.as_ref()),
         "receiver": party_out(f.receiver.as_ref()),
-        "deadlines": f.deadlines.iter().flatten().map(|d| json!({ "label": d.label, "date": d.date })).collect::<Vec<_>>(),
         "keywords": f.keywords.clone().unwrap_or_default(),
         "involved": involved,
         "readBy": read_by,
