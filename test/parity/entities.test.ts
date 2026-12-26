@@ -522,6 +522,59 @@ test("a Merge shows the name the owner chose, and records the choice", async () 
   });
 });
 
+test("each name in a Document says whose page it leads to, in the Document's own spelling", async () => {
+  await libraryOf([
+    {
+      sender: {
+        organization: "Stadt Porto",
+        person: "Anna Berg and Carl  Dahl",
+      },
+      receiver: { organization: "Unknown", person: "" },
+      people: ["ANNA BERG", "Jana Okafor"],
+    },
+  ]);
+  const owner = await open(reader);
+  const view = await owner.browse();
+  const anna = personNamed(view, "Anna Berg");
+
+  const [doc] = await owner.documents();
+  expect(doc?.names).toEqual([
+    {
+      name: "Stadt Porto",
+      kind: "organization",
+      id: orgNamed(view, "Stadt Porto"),
+    },
+    { name: "Anna Berg", kind: "person", id: anna },
+    { name: "Carl Dahl", kind: "person", id: personNamed(view, "Carl Dahl") },
+    { name: "ANNA BERG", kind: "person", id: anna },
+    {
+      name: "Jana Okafor",
+      kind: "person",
+      id: personNamed(view, "Jana Okafor"),
+    },
+  ]);
+});
+
+test("a merged spelling in a Document leads to the surviving name until the Merge is taken back", async () => {
+  await libraryOf(ACME);
+  const owner = await open(writer);
+  const before = await owner.browse();
+  const foundation = orgNamed(before, "Acme Foundation");
+  const stiftung = orgNamed(before, "Acme Stiftung");
+  const led = async () =>
+    (await owner.documents())
+      .flatMap((d) => d.names)
+      .filter((n) => n.name === "Acme Stiftung")
+      .map((n) => n.id);
+  expect(new Set(await led())).toEqual(new Set([stiftung]));
+
+  await owner.send("POST", "/api/merges", { a: foundation, b: stiftung });
+  expect(new Set(await led())).toEqual(new Set([foundation]));
+
+  await owner.send("DELETE", `/api/merges/${stiftung}`);
+  expect(new Set(await led())).toEqual(new Set([stiftung]));
+});
+
 test("a blank chosen name is no choice", async () => {
   await libraryOf(ACME);
   const owner = await open(writer);

@@ -75,6 +75,8 @@ standalone binaries on GitHub Releases.
   the page you searched from, and coming back to a search finds it as it was.
 - On a narrow phone, every tab in Settings is in sight, "Separate" stays in one
   piece, and the small links and date controls are easier to tap.
+- **The names in a document's details are links**, each to the page of the
+  person or organization it names.
 - **"Same as…" opens with nobody chosen**, so saving can't merge someone with
   whoever happened to be first in the list.
 

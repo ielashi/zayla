@@ -20,6 +20,12 @@ export type OwnerFields = { date: string | null };
 export type Party = { organization: string; person: string };
 
 /**
+ * A name as a Document writes it, and the entity whose page it leads to: the
+ * surviving one, for a spelling that was merged.
+ */
+export type NameInDocument = { name: string; kind: EntityKind; id: number };
+
+/**
  * The record the gallery consumes: catalog fields plus extracted metadata
  * (null until enriched).
  * Produced by `toApi` in serve.ts; consumed by frontend.ts.
@@ -45,6 +51,8 @@ export type ApiDocument = {
   summary: string | null;
   sender: Party | null;
   receiver: Party | null;
+  /** The names in `sender`, `receiver` and `people` that have a page to open. */
+  names: NameInDocument[];
   /**
    * The model that read the Document's details, or the backend an older
    * Enrichment named instead; null when it has none, or none is recorded.

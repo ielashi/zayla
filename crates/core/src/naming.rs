@@ -15,7 +15,7 @@ use std::path::Path;
 
 use indexmap::IndexMap;
 
-use crate::appearances::{EntityKind, Role, derive_appearances, normalize_name};
+use crate::appearances::{EntityKind, Role, derive_appearances, normalize_name, split_names};
 use crate::files::document::DocumentFile;
 use crate::files::naming::{EntityFile, MergeFile, NamingFile};
 use crate::files::{self, UnreadableFile};
@@ -60,6 +60,14 @@ pub struct Appearance {
     pub entity_id: u64,
     pub role: Role,
     pub affiliation_id: Option<u64>,
+}
+
+/// A name as one Document writes it, and the entity answering for it now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameInDocument {
+    pub name: String,
+    pub kind: EntityKind,
+    pub id: u64,
 }
 
 /// An entity as a command or request names it.
@@ -327,6 +335,43 @@ impl Naming {
             }
         }
         out
+    }
+
+    /// Every name `doc` gives a party or a person, as it writes them, with the
+    /// entity answering for each by `answers` ([`Naming::answers_for`]). A
+    /// name nobody answers for is left out.
+    pub fn names_in(
+        &self,
+        doc: &DocumentFile,
+        answers: &IndexMap<u64, u64>,
+    ) -> Vec<NameInDocument> {
+        let parties = [&doc.sender, &doc.receiver].into_iter().flatten();
+        let fields = parties
+            .flat_map(|p| {
+                [
+                    (EntityKind::Organization, &p.organization),
+                    (EntityKind::Person, &p.person),
+                ]
+            })
+            .chain(
+                doc.people
+                    .iter()
+                    .flatten()
+                    .map(|name| (EntityKind::Person, name)),
+            );
+        let mut names: Vec<NameInDocument> = Vec::new();
+        for (kind, field) in fields {
+            for name in split_names(field, kind) {
+                if names.iter().any(|n| n.kind == kind && n.name == name) {
+                    continue;
+                }
+                let holder = self.holder_of(kind, &name);
+                if let Some(&id) = holder.and_then(|id| answers.get(&id)) {
+                    names.push(NameInDocument { name, kind, id });
+                }
+            }
+        }
+        names
     }
 
     fn entity(&self, id: u64) -> &EntityRecord {
