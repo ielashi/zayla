@@ -52,6 +52,8 @@
   min-width: 0;
   font-size: 14px;
   font-weight: 500;
+  /* Read in its own direction, but kept to the edge the list is scanned by. */
+  text-align: left;
   word-break: break-word;
 }
 /* An Organization heads its section: the heading is the row, set as one. */
@@ -236,6 +238,7 @@
   color: var(--accent);
   text-decoration: none;
   word-break: break-word;
+  text-align: left;
 }
 .ep-alike li a:hover {
   text-decoration: underline;

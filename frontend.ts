@@ -2,6 +2,7 @@ import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
+import { bdi, isolate } from "./src/bidi.ts";
 import { listedEntities } from "./src/browse.ts";
 import { formatDate } from "./src/dates.ts";
 import { tabFor, wrapFocus } from "./src/focus.ts";
@@ -385,7 +386,7 @@ function renderShortcuts() {
       if (s.path === location.pathname) a.setAttribute("aria-current", "page");
       setHtml(
         a,
-        html`<span class="sc-name">${s.displayName}</span>${countLabel(s.documents)}`,
+        html`<span class="sc-name" dir="auto">${s.displayName}</span>${countLabel(s.documents)}`,
       );
       return a;
     }),
@@ -511,11 +512,11 @@ function entityRow(e: ApiEntity, kind: EntityKind): Html {
   const alike = looksLike(e.id);
   const flag =
     alike.length > 0 &&
-    html`<span class="ent-alike" title="Possibly the same as ${alike.join(", ")}">Possible duplicate</span>`;
+    html`<span class="ent-alike" title="Possibly the same as ${alike.map(isolate).join(", ")}">Possible duplicate</span>`;
   // Whose paperwork the row is comes before any question about its name: the
   // reader knows which row is theirs at a glance, and the question stays next
   // to the count it is about.
-  return html`<a class="ent" href="${entityPath(kind, e.id)}"><span class="ent-name">${e.displayName}</span>${isMe(e.id) && ME_TAG}${flag}${countLabel(e.documents)}</a>`;
+  return html`<a class="ent" href="${entityPath(kind, e.id)}"><span class="ent-name" dir="auto">${e.displayName}</span>${isMe(e.id) && ME_TAG}${flag}${countLabel(e.documents)}</a>`;
 }
 
 /** The panel for a destination whose list is empty, with the reason it is. */
@@ -637,9 +638,7 @@ function documentCard(d: ApiDocument): HTMLButtonElement {
   const waiting = isWaiting(d);
   card.dataset.hash = d.hash;
   card.className = `card${enriching ? " enriching" : ""}${errored || detailsFailed ? " errored" : ""}${waiting ? " waiting" : ""}`;
-  const who = [partyLabel(d.sender), partyLabel(d.receiver)]
-    .filter(Boolean)
-    .join(" → ");
+  const who = [partyLabel(d.sender), partyLabel(d.receiver)].filter(Boolean);
   const overlay = enriching
     ? html`<div class="working"><div class="spinner"></div>Processing…</div>`
     : errored || detailsFailed
@@ -652,7 +651,8 @@ function documentCard(d: ApiDocument): HTMLButtonElement {
   // is here, so the passage that matched takes the summary's place.
   const snippet = hitFor(d.hash)?.snippet;
   const passage =
-    snippet && html`<div class="snippet passage">${markedText(snippet)}</div>`;
+    snippet &&
+    html`<div class="snippet passage" dir="auto">${markedText(snippet)}</div>`;
   setHtml(
     card,
     html`
@@ -663,9 +663,9 @@ function documentCard(d: ApiDocument): HTMLButtonElement {
         ${overlay}
       </div>
       <div class="body">
-        <div class="name">${titleOf(d)}</div>
-        ${passage || (d.summary && html`<div class="snippet">${d.summary}</div>`)}
-        ${who && html`<div class="who">${who}</div>`}
+        <div class="name" dir="auto">${titleOf(d)}</div>
+        ${passage || (d.summary && html`<div class="snippet" dir="auto">${d.summary}</div>`)}
+        ${who.length > 0 && html`<div class="who">${join(who.map(bdi), html` → `)}</div>`}
         <div class="meta"><span class="dt">${d.date ? formatDate(d.date) : html`<span class="undated">undated</span>`}</span></div>
       </div>`,
   );
@@ -753,7 +753,7 @@ function suspectedBlock(page: ApiEntityPage): HTMLElement[] {
     <p class="ep-note">Nothing has changed: these are only questions.</p>
     <ul>${page.suspected.map(
       (e) => html`<li>
-          <a href="${entityPath(page.kind, e.id)}">${e.displayName}</a>
+          <a href="${entityPath(page.kind, e.id)}" dir="auto">${e.displayName}</a>
           ${countLabel(e.documents)}
           <button type="button" class="ep-same" data-same-as="${e.id}">Same as…</button>
         </li>`,
@@ -788,7 +788,7 @@ function renderEntity(id: number) {
   const facts: [label: string, value: HtmlValue][] = [
     // Stated even when there is one spelling: this page is where a Merge is
     // checked, and "written as" answers that question whatever the answer is.
-    ["Written as", page.variants.join(", ")],
+    ["Written as", join(page.variants.map(bdi), html`, `)],
   ];
   if (page.affiliations.length)
     facts.push([
@@ -796,7 +796,7 @@ function renderEntity(id: number) {
       join(
         page.affiliations.map(
           (a) =>
-            html`<a href="${entityPath("organization", a.id)}">${a.displayName}</a>`,
+            html`<a href="${entityPath("organization", a.id)}">${bdi(a.displayName)}</a>`,
         ),
         html`, `,
       ),
@@ -809,7 +809,7 @@ function renderEntity(id: number) {
       "Also listed as",
       page.mergedNames.map(
         (m) =>
-          html`<span class="ep-merged">${m.displayName}<button type="button" class="ep-undo" data-unmerge="${m.id}">Separate</button></span>`,
+          html`<span class="ep-merged">${bdi(m.displayName)}<button type="button" class="ep-undo" data-unmerge="${m.id}">Separate</button></span>`,
       ),
     ]);
 
@@ -841,7 +841,7 @@ function renderEntity(id: number) {
   setHtml(
     head,
     html`
-    <h2>${page.displayName}${isMe(page.id) && ME_TAG}</h2>
+    <h2>${bdi(page.displayName)}${isMe(page.id) && ME_TAG}</h2>
     <p class="ep-count">${documentsLine(page.documents)}</p>
     <dl class="kv ep-facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
     <div class="ep-actions">
@@ -909,7 +909,7 @@ let sameAsState: SameAsState | null = null;
 
 /** A name with the Documents behind it, which is what tells two spellings apart. */
 const withCount = (e: ApiEntity) =>
-  `${e.displayName} — ${documentsLine(e.documents)}`;
+  `${isolate(e.displayName)} — ${documentsLine(e.documents)}`;
 
 /** The name picked to be merged with, as the dialog's picker has it. */
 const pickedEntity = (): ApiEntity | undefined =>
@@ -958,9 +958,12 @@ function renderNameChoice() {
   const other = pickedEntity();
   const choices: [value: string, label: string][] = [
     ["frequent", "Whichever name has more documents"],
-    ["this", `Show “${held.page.displayName}”`],
+    ["this", `Show “${isolate(held.page.displayName)}”`],
     ...(other
-      ? ([["other", `Show “${other.displayName}”`]] as [string, string][])
+      ? ([["other", `Show “${isolate(other.displayName)}”`]] as [
+          string,
+          string,
+        ][])
       : []),
     ["spelling", "Show another spelling…"],
   ];
@@ -987,7 +990,7 @@ function openSameAs(
 ) {
   if (!candidates.length) return;
   sameAsState = { page, candidates };
-  sameAsIntro.textContent = `This says that “${page.displayName}” and another name are one ${page.kind}. Nothing is discarded, and you can take it back.`;
+  sameAsIntro.textContent = `This says that “${isolate(page.displayName)}” and another name are one ${page.kind}. Nothing is discarded, and you can take it back.`;
   sameAsWho.replaceChildren(
     ...candidates.map((e) => {
       const option = document.createElement("option");
@@ -1051,7 +1054,7 @@ async function confirmSameAs() {
   }
   sameAs.close();
   toast(
-    `${body.absorbed.displayName} is now ${body.survivor.displayName} — ${documentsLine(body.survivor.documents)}`,
+    `${isolate(body.absorbed.displayName)} is now ${isolate(body.survivor.displayName)} — ${documentsLine(body.survivor.documents)}`,
   );
   navigate(entityPath(held.page.kind, body.survivor.id));
   await reloadBrowse();
@@ -1082,7 +1085,7 @@ async function takeMergeBack(absorbed: number) {
     return;
   }
   toast(
-    `${body.restored.displayName} is a name of its own again — ${documentsLine(body.restored.documents)}`,
+    `${isolate(body.restored.displayName)} is a name of its own again — ${documentsLine(body.restored.documents)}`,
   );
   await reloadBrowse();
 }
@@ -1165,16 +1168,16 @@ function drawPanel(d: ApiDocument) {
   const hasPreview = pagesHtml(d) !== null;
 
   const fmtParty = (p: Party | null) =>
-    p && (p.organization || p.person)
-      ? (p.organization || p.person) +
-        (p.organization && p.person ? ` (${p.person})` : "")
-      : "";
+    p &&
+    (p.organization || p.person) &&
+    html`${bdi(p.organization || p.person || "")}${p.organization && p.person && html` (${bdi(p.person)})`}`;
   const from = fmtParty(d.sender);
   const to = fmtParty(d.receiver);
   const kv: [label: string, value: HtmlValue][] = [];
   if (from) kv.push(["From", from]);
   if (to) kv.push(["To", to]);
-  if (d.people?.length) kv.push(["People", join(d.people, html`<br>`)]);
+  if (d.people?.length)
+    kv.push(["People", join(d.people.map(bdi), html`<br>`)]);
   kv.push(["Date", html`<div class="date-row">${dateView(d)}</div>`]);
   if (d.languages?.length) kv.push(["Languages", d.languages.join(", ")]);
 
@@ -1185,10 +1188,10 @@ function drawPanel(d: ApiDocument) {
       <button class="p-close" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       ${!hasPreview && html`<div class="p-thumb"><img src="/api/documents/${d.hash}/thumb" alt="" data-hide-on-error=".p-thumb"></div>`}
       <div class="p-head-text">
-        <h2 id="p-title">${titleOf(d)}</h2>
+        <h2 id="p-title" dir="auto">${titleOf(d)}</h2>
       </div>
     </div>
-    ${d.summary && html`<div class="p-sec"><h3>Summary</h3><p class="p-summary">${d.summary}</p></div>`}
+    ${d.summary && html`<div class="p-sec"><h3>Summary</h3><p class="p-summary" dir="auto">${d.summary}</p></div>`}
     ${kv.length > 0 && html`<div class="p-sec"><h3>Details</h3><dl class="kv">${kv.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl></div>`}
     <div class="p-sec">
       <h3>File</h3>
@@ -1198,7 +1201,7 @@ function drawPanel(d: ApiDocument) {
         <dt>Added</dt><dd>${formatDate(d.addedAt)}</dd>
         <dt>Status</dt><dd>${STATUS_WORDS[lacks(d)]}</dd>
       </dl>
-      <div class="p-file">${d.filename} · ${d.hash.slice(0, 16)}…</div>
+      <div class="p-file">${bdi(d.filename)} · ${d.hash.slice(0, 16)}…</div>
     </div>
     <div class="p-bar" id="p-bar"></div>`,
   );
@@ -1462,7 +1465,7 @@ function renderDeleteAsk(d: ApiDocument) {
   setHtml(
     bar,
     html`
-    <p class="p-ask">Delete <strong>${titleOf(d)}</strong> permanently? This can't be undone.</p>
+    <p class="p-ask">Delete <strong>${bdi(titleOf(d))}</strong> permanently? This can't be undone.</p>
     <div class="p-actions">
       <button class="del-btn confirm" type="button">Delete</button>
       <button class="del-btn cancel" type="button">Cancel</button>
@@ -1497,7 +1500,7 @@ async function deleteDoc(d: ApiDocument, btn: HTMLButtonElement) {
     return;
   }
   closeDoc();
-  toast(`Deleted “${titleOf(d)}”`);
+  toast(`Deleted “${isolate(titleOf(d))}”`);
   await forgetDoc(d.hash);
 }
 
@@ -1844,7 +1847,7 @@ async function uploadFiles(fileList: FileList | null) {
   let dupes = 0;
   for (const item of imported) {
     if (item.error) {
-      toast(`${item.filename || "file"}: ${item.error}`, true);
+      toast(`${isolate(item.filename || "file")}: ${item.error}`, true);
       continue;
     }
     if (item.deduped) dupes++;

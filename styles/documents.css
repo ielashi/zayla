@@ -78,7 +78,7 @@ main {
 }
 
 .card {
-  text-align: left;
+  text-align: start; /* each line by its own direction, not a button's centre */
   font: inherit;
   color: inherit;
   cursor: pointer;
