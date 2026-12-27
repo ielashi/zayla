@@ -5,7 +5,7 @@ Notable changes to Zayla, newest first. Versions follow
 Docker image at `ghcr.io/ielashi/zayla` and, from the Rust rewrite on, as
 standalone binaries on GitHub Releases.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-27
 
 ### Upgrading
 
@@ -304,6 +304,7 @@ First release.
 - Install with Docker from a published image for amd64 and arm64, with a
   `compose.yaml` and a guide in the README.
 
+[0.6.0]: https://github.com/ielashi/zayla/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ielashi/zayla/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ielashi/zayla/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ielashi/zayla/compare/v0.2.0...v0.3.0
