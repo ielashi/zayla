@@ -11,9 +11,8 @@ impl Library {
     /// Replace the file of the user with this id by `file`, on disk and then
     /// in memory. Fails when there is no such user.
     pub(crate) fn save_user(&mut self, id: &str, file: UserFile) -> io::Result<()> {
-        let path = files::users_dir(self.root()).join(format!("{id}.yaml"));
         let user = self.users.get_mut(id).ok_or_else(|| no_user(id))?;
-        files::write_yaml(&path, &file)?;
+        files::user::write_user(&self.root, id, &file)?;
         user.file = file;
         Ok(())
     }

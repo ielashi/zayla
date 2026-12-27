@@ -82,6 +82,10 @@ Everything Zayla keeps is plain files in the folder mounted at `/data`: your
 original files, what Zayla read out of them, and the people and organizations
 they involve. You can browse it, grep it and back it up without Zayla.
 
+The exception is `users/`, which holds how you sign in and your provider's key:
+only the account Zayla runs as can open it. Run backups as that account or as
+root, and keep the copies as private as the folder.
+
 The image runs as uid 1000. Create the folder yourself before the first start
 (Docker would otherwise create it owned by root, and Zayla couldn't write to
 it). If your user isn't uid 1000, either `chown 1000:1000 library`, or keep it

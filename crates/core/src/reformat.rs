@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::files;
+use crate::files::{self, Access};
 use crate::library::Library;
 
 /// What a reformat did: how many of the Library's files it rewrote, and the
@@ -41,15 +41,15 @@ impl Library {
         };
         for document in self.documents.values() {
             let path = files::document_path(&root, &document.hash);
-            done.count(rewrite(&path, &document.file)?);
+            done.count(rewrite(&path, &document.file, Access::Umask)?);
         }
         let naming = files::naming_path(&root);
         if naming.is_file() {
-            done.count(rewrite(&naming, &self.naming.to_file())?);
+            done.count(rewrite(&naming, &self.naming.to_file(), Access::Umask)?);
         }
         for user in self.users.values() {
-            let path = files::users_dir(&root).join(format!("{}.yaml", user.id));
-            done.count(rewrite(&path, &user.file)?);
+            let path = files::user::user_path(&root, &user.id);
+            done.count(rewrite(&path, &user.file, Access::OwnerOnly)?);
         }
         Ok(done)
     }
@@ -65,11 +65,11 @@ impl Reformatted {
 }
 
 /// Write `value` to `path` unless the file already says it in these words.
-fn rewrite<T: Serialize>(path: &Path, value: &T) -> io::Result<bool> {
+fn rewrite<T: Serialize>(path: &Path, value: &T, access: Access) -> io::Result<bool> {
     let text = serde_norway::to_string(value).map_err(io::Error::other)?;
     if std::fs::read_to_string(path).is_ok_and(|on_disk| on_disk == text) {
         return Ok(false);
     }
-    files::write_atomic(path, text.as_bytes())?;
+    files::write_whole(path, text.as_bytes(), access)?;
     Ok(true)
 }

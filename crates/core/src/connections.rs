@@ -7,9 +7,8 @@
 use std::io;
 
 use chrono::{DateTime, Utc};
-use sha2::{Digest, Sha256};
 
-use crate::auth::random_token;
+use crate::auth::{random_token, token_hash};
 use crate::files::user::ConnectionFile;
 use crate::js_compat::iso;
 use crate::library::Library;
@@ -28,14 +27,6 @@ pub struct Agent {
 pub struct ConnectionRef {
     pub user_id: String,
     pub connection_id: String,
-}
-
-/// A refresh token as the user file keeps it: SHA-256, in lowercase hex.
-fn hash_of(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 impl Library {
@@ -84,7 +75,7 @@ impl Library {
             return Ok(None);
         }
         let token = random_token(32);
-        let hash = hash_of(&token);
+        let hash = token_hash(&token);
         self.change_user(&connection.user_id, |file| {
             for c in &mut file.connections {
                 if c.id == connection.connection_id {
@@ -100,7 +91,7 @@ impl Library {
     /// `client_id`; None for one replaced, never issued, issued to another
     /// client, or whose Connection is gone.
     pub fn refresh_token_connection(&self, token: &str, client_id: &str) -> Option<ConnectionRef> {
-        let hash = hash_of(token);
+        let hash = token_hash(token);
         self.users().find_map(|user| {
             user.file
                 .connections
@@ -203,7 +194,7 @@ mod tests {
         assert!(!file.contains(&second));
         // The SHA-256 of "abc", as `sha256sum` writes it.
         assert_eq!(
-            hash_of("abc"),
+            token_hash("abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
     }

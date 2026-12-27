@@ -14,6 +14,12 @@ standalone binaries on GitHub Releases.
   your Documents. Choose another in Settings if yours is one of those.
 - **Nothing is read again on its own.** A Document whose text was never read
   now says so when you open it, and offers to read just that.
+- **Only the account that runs Zayla can open `users/` now.** If you back up or
+  sync the Library as another account, run that as Zayla's account or as root,
+  or it will miss your user file. Everything else in the Library keeps the
+  permissions it has.
+- **Nobody is signed out by upgrading.** Going back to an older version works
+  too, but every browser has to sign in again there.
 
 ### Changed
 
@@ -95,6 +101,18 @@ standalone binaries on GitHub Releases.
   and how many registrations and unfinished sign-ins it remembers. An app that
   isn't connected may have to be added again after a week unused, or sooner if
   very many others register. Apps already connected keep working.
+
+### Security
+
+- **User files are readable by their owner only.** They hold your provider's
+  API key, and other accounts on the same machine could usually read them.
+  Zayla closes existing ones when the server starts, or a command that changes
+  the Library runs. Where it can't, as on some network mounts, it says so and
+  starts anyway.
+- **Sessions are kept only as hashes**, so a copy of a user file can't be used
+  to sign in. Existing sessions are converted at the same time. Copies made
+  before the upgrade still hold the old form, which stops working 30 days after
+  each sign-in, or sooner if you sign out in that browser.
 
 ## [0.5.0] - 2026-12-20
 
