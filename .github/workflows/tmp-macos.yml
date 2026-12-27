@@ -39,7 +39,7 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: bun install --frozen-lockfile
       - name: With the fix
-        run: cargo test --locked -p zayla-server listener::
+        run: cargo test --locked -p zayla-server listener
       - name: With the missing address taken for the server's own error, which must fail
         run: |
           sed -i '' 's/err.raw_os_error().is_none()/false/' crates/server/src/listener.rs
