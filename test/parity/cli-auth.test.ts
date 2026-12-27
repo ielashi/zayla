@@ -60,7 +60,7 @@ test("auth-list lists each user with their passkeys and whether they have a pass
   );
 });
 
-test("auth-password gives the one user a new password, leaving passkeys, sessions and Me as they were", async () => {
+test("auth-password gives the one user a new password, signs them out everywhere, and leaves passkeys and Me as they were", async () => {
   library = await newLibrary();
   await writeNaming(library, { people: [{ id: 1, name: "Jordan Okafor" }] });
   const device = new PasskeyDevice("https://zayla.example.com");
@@ -82,7 +82,7 @@ test("auth-password gives the one user a new password, leaving passkeys, session
   expect(after.password_hash).not.toEqual(before.password_hash);
   expect(String(after.password_hash)).toStartWith("$argon2id$");
   expect(after.passkeys).toEqual(before.passkeys);
-  expect(after.sessions).toEqual(before.sessions);
+  expect(after.sessions).toEqual([]);
   expect(after.me).toEqual(before.me);
 
   zayla = await reader.start(library);
@@ -93,7 +93,7 @@ test("auth-password gives the one user a new password, leaving passkeys, session
   const signedIn = await fetch(`${zayla.url}/api/auth/me`, {
     headers: { Cookie: cookie },
   });
-  expect(await signedIn.json()).toMatchObject({ authenticated: true });
+  expect(await signedIn.json()).toMatchObject({ authenticated: false });
 });
 
 test("auth-password names the user when the Library has more than one", async () => {

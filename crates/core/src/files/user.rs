@@ -156,6 +156,10 @@ pub struct PasskeyFile {
     /// `singleDevice` or `multiDevice`.
     pub device_type: Option<String>,
     pub backed_up: bool,
+    /// The host it was made for, the only one it works at. Missing where a
+    /// version before it was recorded added the passkey, until it signs in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rp_id: Option<String>,
     pub created_at: String,
     pub last_used_at: Option<String>,
 }

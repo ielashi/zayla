@@ -25,6 +25,7 @@ use webauthn_rs_proto::{
 
 pub use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
+use super::CredentialError;
 use super::zayla_url::ZaylaUrl;
 use crate::files::user::PasskeyFile;
 use crate::js_compat::iso;
@@ -40,6 +41,8 @@ const SINGLE_DEVICE: &str = "singleDevice";
 /// The passkey ceremonies for one address.
 pub struct Passkeys {
     webauthn: Webauthn,
+    /// The host they are bound to.
+    rp_id: String,
 }
 
 /// A registration in flight, to be held until its answer comes back.
@@ -63,7 +66,16 @@ impl Passkeys {
         let webauthn = WebauthnBuilder::new(&url.host, &origin)
             .and_then(|b| b.rp_name(rp_name).timeout(TIMEOUT).build())
             .map_err(|e| format!("ZAYLA_URL={} can't have passkeys: {e}", url.origin))?;
-        Ok(Passkeys { webauthn })
+        Ok(Passkeys {
+            webauthn,
+            rp_id: url.host.clone(),
+        })
+    }
+
+    /// Whether `stored` can sign in at this address. One that doesn't say
+    /// which address it was made for is taken to be for this one.
+    pub fn can_use(&self, stored: &PasskeyFile) -> bool {
+        stored.rp_id.as_ref().is_none_or(|id| *id == self.rp_id) && credential(stored).is_ok()
     }
 
     /// Begin adding a passkey to `user`: the options for the browser, as
@@ -132,6 +144,7 @@ impl Passkeys {
                 .into(),
             ),
             backed_up: credential.backup_state,
+            rp_id: Some(self.rp_id.clone()),
             created_at: iso(now),
             last_used_at: None,
         })
@@ -232,35 +245,78 @@ impl Library {
             .find_map(|u| u.file.passkeys.iter().find(|p| p.id == id).map(|p| (u, p)))
     }
 
-    /// Add a passkey to `user_id`, giving how many they have now. A credential
-    /// id already registered, to anyone, is refused.
-    pub fn add_passkey(&mut self, user_id: &str, passkey: PasskeyFile) -> io::Result<usize> {
+    /// Add a passkey to the user `token` signs in, giving how many they have
+    /// now. A credential id already registered, to anyone, is refused.
+    pub fn add_passkey(
+        &mut self,
+        token: &str,
+        passkey: PasskeyFile,
+        now: DateTime<Utc>,
+    ) -> Result<usize, CredentialError> {
+        let user = self
+            .session_user(token, now)
+            .ok_or(CredentialError::SignedOut)?;
+        let (user_id, count) = (user.id.clone(), user.file.passkeys.len() + 1);
         if self.passkey(&passkey.id).is_some() {
             return Err(io::Error::other(format!(
                 "a passkey with id {} is already registered",
                 passkey.id
-            )));
+            ))
+            .into());
         }
-        self.change_user(user_id, |file| file.passkeys.push(passkey))?;
-        Ok(self.user(user_id).map_or(0, |u| u.file.passkeys.len()))
+        self.change_user(&user_id, |file| file.passkeys.push(passkey))?;
+        Ok(count)
     }
 
-    /// Record that the passkey with this id signed in at `now`, with `counter`.
-    pub fn record_passkey_use(
+    /// Remove a passkey of the user `token` signs in, and end their other
+    /// sessions, one of which it may have begun. Returns the token of the new
+    /// session that takes this one's place. Refused when it would leave
+    /// neither a password nor a passkey that works with `passkeys`, the
+    /// ceremonies on offer, if any.
+    pub fn remove_passkey(
+        &mut self,
+        token: &str,
+        id: &str,
+        passkeys: Option<&Passkeys>,
+        now: DateTime<Utc>,
+    ) -> Result<String, CredentialError> {
+        self.change_and_sign_out_others(token, now, |file| {
+            let before = file.passkeys.len();
+            file.passkeys.retain(|p| p.id != id);
+            if file.passkeys.len() == before {
+                return Err(CredentialError::NoSuchPasskey);
+            }
+            let has_way_in = file.password_hash.is_some()
+                || passkeys.is_some_and(|on| file.passkeys.iter().any(|p| on.can_use(p)));
+            if has_way_in {
+                Ok(())
+            } else {
+                Err(CredentialError::LastWayIn)
+            }
+        })
+    }
+
+    /// Sign in whoever has the passkey with this id, which answered at `now`
+    /// with `counter`: a new session's token, or None if the passkey was
+    /// removed while its answer was checked.
+    pub fn sign_in_with_passkey(
         &mut self,
         id: &str,
         counter: u32,
+        passkeys: &Passkeys,
         now: DateTime<Utc>,
-    ) -> io::Result<()> {
+    ) -> io::Result<Option<String>> {
         let Some(owner) = self.passkey(id).map(|(u, _)| u.id.clone()) else {
-            return Ok(());
+            return Ok(None);
         };
         self.change_user(&owner, |file| {
             if let Some(p) = file.passkeys.iter_mut().find(|p| p.id == id) {
                 p.counter = u64::from(counter);
                 p.last_used_at = Some(iso(now));
+                p.rp_id = Some(passkeys.rp_id.clone());
             }
-        })
+        })?;
+        self.create_session(&owner, now).map(Some)
     }
 }
 
@@ -279,6 +335,7 @@ mod tests {
             transports: Some(vec!["internal".into(), "hybrid".into()]),
             device_type: Some(device_type.into()),
             backed_up,
+            rp_id: None,
             created_at: "2026-01-01T00:00:00.000Z".into(),
             last_used_at: None,
         }
@@ -309,5 +366,121 @@ mod tests {
             ..stored(SINGLE_DEVICE, false)
         };
         assert!(credential(&broken).is_err());
+    }
+
+    fn passkeys_at(address: &str) -> Passkeys {
+        let url = ZaylaUrl::parse(Some(address)).unwrap().unwrap();
+        Passkeys::new(&url, "Zayla").unwrap()
+    }
+
+    /// A Library whose one user has these passkeys, and a session of theirs.
+    fn holding(
+        password_hash: Option<&str>,
+        passkeys: Vec<PasskeyFile>,
+    ) -> (tempfile::TempDir, Library, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut library = Library::open(dir.path(), None).unwrap();
+        let user = library
+            .create_user(crate::files::user::UserFile {
+                username: "owner".into(),
+                password_hash: password_hash.map(str::to_owned),
+                passkeys,
+                ..Default::default()
+            })
+            .unwrap();
+        let token = library.create_session(&user.id, Utc::now()).unwrap();
+        (dir, library, token)
+    }
+
+    /// A passkey with this id, which has to be base64url to be usable.
+    fn named(id: &str) -> PasskeyFile {
+        PasskeyFile {
+            id: id.into(),
+            ..stored(SINGLE_DEVICE, false)
+        }
+    }
+
+    #[test]
+    fn a_passkey_goes_with_the_other_sessions_and_the_last_way_in_stays() {
+        let here = passkeys_at("https://zayla.example.com");
+        let now = Utc::now();
+        let (_dir, mut library, token) = holding(None, vec![named("keya"), named("keyb")]);
+        let other = library
+            .sign_in_with_passkey("keya", 4, &here, now)
+            .unwrap()
+            .unwrap();
+
+        assert!(matches!(
+            library.remove_passkey(&token, "keyc", Some(&here), now),
+            Err(CredentialError::NoSuchPasskey)
+        ));
+        assert!(library.session_user(&other, now).is_some());
+
+        let fresh = library
+            .remove_passkey(&token, "keya", Some(&here), now)
+            .unwrap();
+        assert!(library.session_user(&token, now).is_none());
+        assert!(library.session_user(&other, now).is_none());
+        // One removed while its answer was being checked signs nobody in.
+        assert_eq!(
+            library.sign_in_with_passkey("keya", 5, &here, now).unwrap(),
+            None
+        );
+
+        assert!(matches!(
+            library.remove_passkey(&fresh, "keyb", Some(&here), now),
+            Err(CredentialError::LastWayIn)
+        ));
+        assert!(library.passkey("keyb").is_some());
+        assert!(library.session_user(&fresh, now).is_some());
+    }
+
+    #[test]
+    fn with_a_password_the_last_passkey_can_go_whether_or_not_passkeys_are_on() {
+        let here = passkeys_at("https://zayla.example.com");
+        for on in [None, Some(&here)] {
+            let (_dir, mut library, token) = holding(Some("a hash"), vec![named("keya")]);
+            library
+                .remove_passkey(&token, "keya", on, Utc::now())
+                .unwrap();
+            assert!(library.passkey("keya").is_none());
+        }
+    }
+
+    #[test]
+    fn only_a_passkey_that_works_here_is_a_way_in() {
+        let here = passkeys_at("https://zayla.example.com");
+        let elsewhere = PasskeyFile {
+            rp_id: Some("old.example.com".into()),
+            ..named("other")
+        };
+        let unreadable = PasskeyFile {
+            public_key: "not-cose".into(),
+            ..named("other")
+        };
+        for (other, on) in [
+            (named("other"), None),
+            (elsewhere, Some(&here)),
+            (unreadable, Some(&here)),
+        ] {
+            let (_dir, mut library, token) = holding(None, vec![named("keya"), other]);
+            assert!(matches!(
+                library.remove_passkey(&token, "keya", on, Utc::now()),
+                Err(CredentialError::LastWayIn)
+            ));
+        }
+    }
+
+    #[test]
+    fn a_session_that_has_ended_adds_no_passkey() {
+        let now = Utc::now();
+        let (_dir, mut library, token) = holding(None, vec![]);
+        let fresh = library.sign_out_others(&token, now).unwrap();
+        assert!(matches!(
+            library.add_passkey(&token, named("keya"), now),
+            Err(CredentialError::SignedOut)
+        ));
+        assert_eq!(library.add_passkey(&fresh, named("keya"), now).unwrap(), 1);
+        assert!(library.add_passkey(&fresh, named("keya"), now).is_err());
     }
 }

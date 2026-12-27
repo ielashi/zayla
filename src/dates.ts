@@ -1,6 +1,6 @@
 /**
  * Calendar dates as Zayla keeps them: `yyyy-mm-dd`, a day with no time and no
- * time zone. Shared by the server, which checks the dates it is given, and the
+ * time zone; and the moments beside them, ISO timestamps. Shared by the server, which checks the dates it is given, and the
  * browser, which shows them.
  */
 
@@ -20,6 +20,17 @@ export function formatDate(value: string, locale?: string): string {
     year: "numeric",
     month: "short",
     day: "numeric",
+  });
+}
+
+/** A moment (an ISO timestamp) as the day and time it was where the reader is. */
+export function formatMoment(value: string, locale?: string): string {
+  return new Date(value).toLocaleString(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 }
 

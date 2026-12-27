@@ -1,5 +1,10 @@
 //! `/api/auth`: who is signed in, passwords, passkeys and signing out.
 //!
+//! Nothing here takes a Connection's access token: every change asks for a
+//! session. Adding or removing a passkey and changing the password also ask
+//! for the current password, when there is one, since a session alone could be
+//! a browser left signed in.
+//!
 //! Passkeys are bound to `ZAYLA_URL`, never to the request's own host or
 //! scheme, which behind a reverse proxy are the local hop's. A ceremony's
 //! state lives a few minutes in memory, named by a cookie; a restart in the
@@ -10,7 +15,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
@@ -21,15 +26,16 @@ use zayla_core::auth::passkeys::{
     PublicKeyCredential, RegisterPublicKeyCredential, Registration, SignIn,
 };
 use zayla_core::auth::password::{self, PASSWORD_RULE};
-use zayla_core::auth::random_token;
+use zayla_core::auth::{CredentialError, random_token, token_hash};
 use zayla_core::library::User;
 
 use crate::AppState;
 use crate::expiring::Expiring;
 use crate::session::{
-    SESSION_COOKIE, SignedIn, Unauthorized, cookie, session_cookie, set_cookie, signed_in,
+    SESSION_COOKIE, SignedIn, SignedInBy, Unauthorized, cookie, session_cookie, set_cookie,
+    signed_in,
 };
-use crate::{error, json_body};
+use crate::{error, json_body, not_found};
 
 /// The cookie a passkey ceremony in flight is named by.
 pub const CHALLENGE_COOKIE: &str = "zayla_challenge";
@@ -54,7 +60,10 @@ pub fn routes() -> Router<AppState> {
         .route("/api/auth/login/verify", post(login_verify))
         .route("/api/auth/password/login", post(password_login))
         .route("/api/auth/password", put(choose_password))
+        .route("/api/auth/passkeys", get(list_passkeys))
+        .route("/api/auth/passkeys/{id}/remove", post(remove_passkey))
         .route("/api/auth/logout", post(logout))
+        .route("/api/auth/logout/others", post(logout_others))
 }
 
 /// The passkey ceremonies in flight, each by the id its cookie carries. Each
@@ -62,7 +71,8 @@ pub fn routes() -> Router<AppState> {
 /// apart, so that sign-ins, which anyone can start, never push out a passkey
 /// a signed-in user is adding.
 pub struct Ceremonies {
-    registrations: Mutex<Expiring<Registration>>,
+    /// Each with the hash of the token of the session that began it.
+    registrations: Mutex<Expiring<(String, Registration)>>,
     sign_ins: Mutex<Expiring<SignIn>>,
 }
 
@@ -80,10 +90,11 @@ fn lock<T>(ceremonies: &Mutex<Expiring<T>>) -> MutexGuard<'_, Expiring<T>> {
 }
 
 impl Ceremonies {
-    /// Hold a passkey being added by `user_id`, giving the id to carry in its cookie.
-    fn hold_registration(&self, user_id: &str, ceremony: Registration) -> String {
+    /// Hold a passkey being added by `user_id` from the session of `token`,
+    /// giving the id to carry in its cookie.
+    fn hold_registration(&self, user_id: &str, token: &str, ceremony: Registration) -> String {
         let id = random_token(18);
-        lock(&self.registrations).hold(id.clone(), user_id, ceremony);
+        lock(&self.registrations).hold(id.clone(), user_id, (token_hash(token), ceremony));
         id
     }
 
@@ -94,8 +105,16 @@ impl Ceremonies {
         id
     }
 
-    fn take_registration(&self, id: &str) -> Option<Registration> {
-        lock(&self.registrations).take(id)
+    /// The passkey being added under `id`, if the session of `token` began it:
+    /// that is the one the current password was given for.
+    fn take_registration(&self, id: &str, token: &str) -> Option<Registration> {
+        let (begun_by, ceremony) = lock(&self.registrations).take(id)?;
+        (begun_by == token_hash(token)).then_some(ceremony)
+    }
+
+    /// Drop every passkey `user_id` is adding.
+    fn drop_registrations(&self, user_id: &str) {
+        lock(&self.registrations).drop_all_of(user_id);
     }
 
     fn take_sign_in(&self, id: &str) -> Option<SignIn> {
@@ -131,14 +150,10 @@ pub(crate) fn internal(e: impl std::fmt::Display) -> Response {
     (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response()
 }
 
-/// Sign `user` in: a new session, and who it is, with the session cookie and
-/// any `more` cookies.
-fn signed_in_as(state: &AppState, headers: &HeaderMap, user: &User, more: &[String]) -> Response {
-    let token = match state.library().create_session(&user.id, Utc::now()) {
-        Ok(token) => token,
-        Err(e) => return internal(e),
-    };
-    let mut cookies = vec![session_cookie(headers, &token)];
+/// The answer to `user` signing in with the new session of `token`: who it
+/// is, with the session cookie and any `more` cookies.
+fn signed_in_as(headers: &HeaderMap, user: &User, token: &str, more: &[String]) -> Response {
+    let mut cookies = vec![session_cookie(headers, token)];
     cookies.extend_from_slice(more);
     with_cookies(
         &cookies,
@@ -147,6 +162,65 @@ fn signed_in_as(state: &AppState, headers: &HeaderMap, user: &User, more: &[Stri
             "user": { "id": user.id, "username": user.file.username },
         }),
     )
+}
+
+/// The answer to a change that wasn't made.
+fn not_changed(why: CredentialError) -> Response {
+    match why {
+        CredentialError::SignedOut => Unauthorized.into_response(),
+        CredentialError::NoSuchPasskey => not_found(),
+        CredentialError::LastWayIn => error(StatusCode::CONFLICT, why.to_string()),
+        CredentialError::Io(e) => internal(e),
+    }
+}
+
+/// The answer to a change that ended all of `user_id`'s sessions but the new
+/// one of the browser that asked, if it was made.
+fn others_signed_out(
+    state: &AppState,
+    headers: &HeaderMap,
+    user_id: &str,
+    changed: Result<String, CredentialError>,
+    value: Value,
+) -> Response {
+    match changed {
+        Ok(token) => {
+            state.ceremonies.drop_registrations(user_id);
+            with_cookies(&[session_cookie(headers, &token)], value)
+        }
+        Err(why) => not_changed(why),
+    }
+}
+
+/// Whether `current` is the password `held` was made from. Someone without a
+/// password has none to give. Hashes, so it runs under the password limits.
+fn is_current(current: Option<&str>, held: Option<&str>) -> bool {
+    match (held, current) {
+        (None, _) => true,
+        (Some(hash), Some(current)) => password::verify(current, hash),
+        (Some(_), None) => false,
+    }
+}
+
+fn wrong_current() -> Response {
+    error(StatusCode::FORBIDDEN, "the current password is wrong")
+}
+
+/// Refuse a request whose `body` doesn't give `user`'s current password, when
+/// they have one.
+async fn confirm(state: &AppState, user: &User, body: &Bytes) -> Result<(), Response> {
+    let Some(held) = user.file.password_hash.clone() else {
+        return Ok(());
+    };
+    let current = string_field(&json_body(body), "currentPassword");
+    let checked = state
+        .password_limits
+        .run(move || is_current(current.as_deref(), Some(&held)));
+    match checked.await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(wrong_current()),
+        Err(not_done) => Err(not_done.into_response()),
+    }
 }
 
 /// The session probe the frontend calls on load: who is signed in, and
@@ -167,18 +241,26 @@ async fn me(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
     }))
 }
 
-/// Begin adding a passkey to the signed-in user.
+/// Begin adding a passkey to the signed-in user, given their current password.
+/// Only the session it is begun from can finish it, so the password given here
+/// stands for the whole ceremony.
 async fn register_options(
     State(state): State<AppState>,
     headers: HeaderMap,
-    SignedIn(user): SignedIn,
+    SignedInBy { user, token }: SignedInBy,
+    body: Bytes,
 ) -> Response {
     let Some(passkeys) = state.passkeys.clone() else {
         return no_passkeys();
     };
+    if let Err(refused) = confirm(&state, &user, &body).await {
+        return refused;
+    }
     match passkeys.start_registration(&user) {
         Ok((options, ceremony)) => {
-            let id = state.ceremonies.hold_registration(&user.id, ceremony);
+            let id = state
+                .ceremonies
+                .hold_registration(&user.id, &token, ceremony);
             let cookie = set_cookie(
                 &headers,
                 CHALLENGE_COOKIE,
@@ -194,15 +276,11 @@ async fn register_options(
 async fn register_verify(
     State(state): State<AppState>,
     headers: HeaderMap,
-    signed: Result<SignedIn, Unauthorized>,
+    SignedInBy { token, .. }: SignedInBy,
     body: Bytes,
 ) -> Response {
-    let SignedIn(user) = match signed {
-        Ok(signed) => signed,
-        Err(refused) => return refused.into_response(),
-    };
-    let ceremony =
-        cookie(&headers, CHALLENGE_COOKIE).and_then(|id| state.ceremonies.take_registration(&id));
+    let ceremony = cookie(&headers, CHALLENGE_COOKIE)
+        .and_then(|id| state.ceremonies.take_registration(&id, &token));
     let Some(ceremony) = ceremony else {
         return challenge_expired();
     };
@@ -213,17 +291,65 @@ async fn register_verify(
         Ok(answer) => answer,
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
-    let passkey = match passkeys.finish_registration(&answer, &ceremony, Utc::now()) {
+    let now = Utc::now();
+    let passkey = match passkeys.finish_registration(&answer, &ceremony, now) {
         Ok(passkey) => passkey,
         Err(e) => return error(StatusCode::BAD_REQUEST, &e.0),
     };
-    let count = match state.library().add_passkey(&user.id, passkey) {
+    let count = match state.library().add_passkey(&token, passkey, now) {
         Ok(count) => count,
-        Err(e) => return internal(e),
+        Err(why) => return not_changed(why),
     };
     with_cookies(
         &[set_cookie(&headers, CHALLENGE_COOKIE, "", 0)],
         json!({ "passkeys": count }),
+    )
+}
+
+/// The signed-in user's passkeys, as Settings shows them, and whether changing
+/// them takes a password, which may have been set since the page was loaded.
+/// No passkey has a name yet: nothing asks for one.
+async fn list_passkeys(SignedIn(user): SignedIn) -> Json<Value> {
+    let has_password = user.has_password();
+    let passkeys: Vec<_> = user
+        .file
+        .passkeys
+        .iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": null,
+                "createdAt": p.created_at,
+                "lastUsedAt": p.last_used_at,
+            })
+        })
+        .collect();
+    Json(json!({ "passkeys": passkeys, "hasPassword": has_password }))
+}
+
+/// Remove one of the signed-in user's passkeys, given their current password,
+/// and sign out their other browsers. A POST, as the password goes in its
+/// body, which some proxies drop from a DELETE.
+async fn remove_passkey(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    SignedInBy { user, token }: SignedInBy,
+    body: Bytes,
+) -> Response {
+    if let Err(refused) = confirm(&state, &user, &body).await {
+        return refused;
+    }
+    let removed =
+        state
+            .library()
+            .remove_passkey(&token, &id, state.passkeys.as_deref(), Utc::now());
+    others_signed_out(
+        &state,
+        &headers,
+        &user.id,
+        removed,
+        json!({ "removed": true }),
     )
 }
 
@@ -272,16 +398,18 @@ async fn login_verify(State(state): State<AppState>, headers: HeaderMap, body: B
         Ok(counter) => counter,
         Err(e) => return error(StatusCode::BAD_REQUEST, &e.0),
     };
-    if let Err(e) = state
+    let session = state
         .library()
-        .record_passkey_use(&passkey.id, counter, Utc::now())
-    {
-        return internal(e);
-    }
+        .sign_in_with_passkey(&passkey.id, counter, &passkeys, Utc::now());
+    let token = match session {
+        Ok(Some(token)) => token,
+        Ok(None) => return error(StatusCode::BAD_REQUEST, "unknown credential"),
+        Err(e) => return internal(e),
+    };
     signed_in_as(
-        &state,
         &headers,
         &user,
+        &token,
         &[set_cookie(&headers, CHALLENGE_COOKIE, "", 0)],
     )
 }
@@ -313,48 +441,67 @@ async fn password_login(
         Ok(whose) => whose,
         Err(not_done) => return not_done.into_response(),
     };
-    let user = whose.and_then(|id| state.library().user(&id).cloned());
-    match user {
-        Some(user) => signed_in_as(&state, &headers, &user, &[]),
-        None => wrong(),
+    let Some((id, hash)) = whose else {
+        return wrong();
+    };
+    let mut library = state.library();
+    let Some(user) = library.user(&id).cloned() else {
+        return wrong();
+    };
+    match library.sign_in_with_password(&id, &hash, Utc::now()) {
+        Ok(Some(token)) => signed_in_as(&headers, &user, &token, &[]),
+        Ok(None) => wrong(),
+        Err(e) => internal(e),
     }
 }
 
 /// Add a password, or replace the signed-in user's. Never required: a
-/// passkey alone stays a way in. A session alone doesn't change a password
-/// someone already has, since it could be a browser left signed in.
+/// passkey alone stays a way in. Either way their other browsers are signed
+/// out, and this one gets a new session.
 async fn choose_password(
     State(state): State<AppState>,
-    signed: Result<SignedIn, Unauthorized>,
+    headers: HeaderMap,
+    SignedInBy { user, token }: SignedInBy,
     body: Bytes,
 ) -> Response {
     let body = json_body(&body);
-    let SignedIn(user) = match signed {
-        Ok(signed) => signed,
-        Err(refused) => return refused.into_response(),
-    };
     let Some(next) = string_field(&body, "password").filter(|p| password::is_acceptable(p)) else {
         return error(StatusCode::BAD_REQUEST, PASSWORD_RULE);
     };
     let current = string_field(&body, "currentPassword");
     let held = user.file.password_hash.clone();
     let hashed = state.password_limits.run(move || {
-        let allowed = match (held, current) {
-            (None, _) => true,
-            (Some(hash), Some(current)) => password::verify(&current, &hash),
-            (Some(_), None) => false,
-        };
-        allowed.then(|| password::hash(&next))
+        is_current(current.as_deref(), held.as_deref()).then(|| password::hash(&next))
     });
     let hash = match hashed.await {
         Ok(Some(hash)) => hash,
-        Ok(None) => return error(StatusCode::FORBIDDEN, "the current password is wrong"),
+        Ok(None) => return wrong_current(),
         Err(not_done) => return not_done.into_response(),
     };
-    if let Err(e) = state.library().store_password_hash(&user.id, hash) {
-        return internal(e);
-    }
-    Json(json!({ "hasPassword": true })).into_response()
+    let changed = state.library().change_password(&token, hash, Utc::now());
+    others_signed_out(
+        &state,
+        &headers,
+        &user.id,
+        changed,
+        json!({ "hasPassword": true }),
+    )
+}
+
+/// Sign out the user's other browsers, leaving their password and passkeys.
+async fn logout_others(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    SignedInBy { user, token }: SignedInBy,
+) -> Response {
+    let ended = state.library().sign_out_others(&token, Utc::now());
+    others_signed_out(
+        &state,
+        &headers,
+        &user.id,
+        ended,
+        json!({ "authenticated": true }),
+    )
 }
 
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -404,7 +551,7 @@ mod tests {
     async fn a_crowd_of_sign_ins_pushes_out_the_oldest_and_never_a_registration() {
         let passkeys = passkeys();
         let ceremonies = Ceremonies::default();
-        let adding = ceremonies.hold_registration("user", registration(&passkeys));
+        let adding = ceremonies.hold_registration("user", "token", registration(&passkeys));
         let oldest = ceremonies.hold_sign_in(sign_in(&passkeys));
         let next = ceremonies.hold_sign_in(sign_in(&passkeys));
         for _ in 0..1999 {
@@ -413,7 +560,7 @@ mod tests {
 
         assert!(ceremonies.take_sign_in(&oldest).is_none());
         assert!(ceremonies.take_sign_in(&next).is_some());
-        assert!(ceremonies.take_registration(&adding).is_some());
+        assert!(ceremonies.take_registration(&adding, "token").is_some());
     }
 
     #[tokio::test(start_paused = true)]
@@ -425,8 +572,21 @@ mod tests {
         assert!(ceremonies.take_sign_in(&in_time).is_some());
         assert!(ceremonies.take_sign_in(&in_time).is_none());
 
-        let late = ceremonies.hold_registration("user", registration(&passkeys));
+        let late = ceremonies.hold_registration("user", "token", registration(&passkeys));
         advance(Duration::from_secs(301)).await;
-        assert!(ceremonies.take_registration(&late).is_none());
+        assert!(ceremonies.take_registration(&late, "token").is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dropping_a_users_registrations_leaves_everyone_elses() {
+        let passkeys = passkeys();
+        let ceremonies = Ceremonies::default();
+        let dropped = ceremonies.hold_registration("user", "token", registration(&passkeys));
+        let kept = ceremonies.hold_registration("another", "other", registration(&passkeys));
+
+        ceremonies.drop_registrations("user");
+
+        assert!(ceremonies.take_registration(&dropped, "token").is_none());
+        assert!(ceremonies.take_registration(&kept, "other").is_some());
     }
 }

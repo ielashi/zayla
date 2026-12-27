@@ -12,6 +12,7 @@ import { languageList } from "./src/language-list.ts";
 import { languageName, TESTED_LANGUAGES } from "./src/languages.ts";
 import { modelField } from "./src/model-field.ts";
 import { splitField } from "./src/names.ts";
+import { type PasskeySummary, passkeyRows } from "./src/passkeys.ts";
 import { lacks, partToRead, type ReadingPart } from "./src/reading.ts";
 import {
   DESTINATIONS,
@@ -2197,7 +2198,8 @@ function openSettings(tab: SettingsTab = "provider") {
   fillSettings();
   fillLanguages();
   fillPassword();
-  fillPasskey();
+  fillPasskeys();
+  setOthersStatus("");
   fillApps();
   const shown = el<HTMLButtonElement>(`settings-tab-${tab}`);
   showSettingsTab(shown);
@@ -2421,6 +2423,32 @@ el("lang-form").addEventListener("submit", async (e) => {
   }
 });
 
+// ---- Settings: signing in --------------------------------------------------
+
+/**
+ * Ask the server to change how the user signs in. Throws what it answers when
+ * it refuses. Signed out from another browser meanwhile, there is nothing to
+ * change here any more, so the gate takes over and the answer is null.
+ */
+async function changeSignIn(
+  method: string,
+  path: string,
+  body: unknown,
+): Promise<Response | null> {
+  const res = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) {
+    settings.close();
+    await refreshAuth();
+    return null;
+  }
+  if (!res.ok) throw new Error(await errorFrom(res, `HTTP ${res.status}`));
+  return res;
+}
+
 // ---- Settings: the password ------------------------------------------------
 // Adding one is a choice, never a demand. Changing one takes the current password, since a session alone could be a
 // browser left signed in.
@@ -2457,19 +2485,19 @@ el("pw-form").addEventListener("submit", async (e) => {
   pwSave.disabled = true;
   setPwStatus("Saving…");
   try {
-    const res = await fetch("/api/auth/password", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        password: pwNew.value,
-        currentPassword: hasPassword ? pwCurrent.value : undefined,
-      }),
+    const res = await changeSignIn("PUT", "/api/auth/password", {
+      password: pwNew.value,
+      currentPassword: hasPassword ? pwCurrent.value : undefined,
     });
-    if (!res.ok) throw new Error(await errorFrom(res, `HTTP ${res.status}`));
+    if (!res) return;
     const changed = hasPassword;
     hasPassword = true;
     fillPassword();
-    setPwStatus(changed ? "Password changed." : "Password set.");
+    // From now on the passkeys ask for it too.
+    drawPasskeys();
+    setPwStatus(
+      `${changed ? "Password changed" : "Password set"}. Your other browsers are signed out.`,
+    );
   } catch (err) {
     setPwStatus((err as Error).message, true);
   } finally {
@@ -2477,50 +2505,161 @@ el("pw-form").addEventListener("submit", async (e) => {
   }
 });
 
-// ---- Settings: a passkey ---------------------------------------------------
+// ---- Settings: passkeys ----------------------------------------------------
 // An upgrade where WebAuthn works, added once signed in. The Library's owner
 // comes from Setup with a password, so a passkey is never the only way to begin.
+// They are listed wherever Zayla is opened, so that one can be removed even
+// from an address where none can be added.
 
 const passkeyForm = el<HTMLFormElement>("passkey-form");
 const passkeyStatus = el("passkey-status");
 const passkeyAdd = el<HTMLButtonElement>("passkey-add");
 const passkeyRow = el("passkey-row");
 const passkeyIntro = el("passkey-intro");
+const passkeyList = el("passkey-list");
+const passkeyNote = el("passkey-note");
+const passkeyCurrentLabel = el("passkey-current-label");
+const passkeyCurrent = el<HTMLInputElement>("passkey-current");
+
+/** The user's passkeys, as the server last listed them. */
+let passkeys: PasskeySummary[] = [];
 
 function setPasskeyStatus(msg: string, isErr = false) {
   passkeyStatus.textContent = msg;
   passkeyStatus.classList.toggle("err", isErr);
+  // With nothing to add or remove there is only ever a failed listing to tell.
+  passkeyStatus.hidden = !msg && !passkeysWork() && passkeys.length === 0;
 }
 
-function fillPasskey() {
+function drawPasskeys() {
+  const works = passkeysWork();
+  const some = passkeys.length > 0;
   // Over plain HTTP the browser has no passkeys at all, and the password form
   // already says so. Where it has them but the server isn't told its address,
   // say what's missing rather than offer a prompt that would fail.
-  passkeyForm.hidden = !browserHasPasskeys();
-  // With nothing to press there is nothing to report either, so the button's
-  // row and the status line go too, leaving no gap under the intro.
-  const works = passkeysWork();
+  passkeyForm.hidden = !browserHasPasskeys() && !some;
   passkeyAdd.hidden = !works;
-  passkeyStatus.hidden = !works;
   passkeyRow.hidden = !works;
-  passkeyIntro.textContent = passkeysOffered
+  passkeyIntro.textContent = works
     ? "Sign in with this device's passkey instead of typing your password."
-    : "Passkeys need the address Zayla is opened at. Set ZAYLA_URL on the server (for example https://zayla.example.com) and restart it.";
+    : passkeysOffered
+      ? "Passkeys can only be added or used where Zayla is opened over HTTPS."
+      : "Passkeys need the address Zayla is opened at. Set ZAYLA_URL on the server (for example https://zayla.example.com) and restart it.";
+  setHtml(passkeyList, passkeyRows(passkeys));
+  passkeyNote.hidden = !some;
+  const asksPassword = hasPassword && (works || some);
+  passkeyCurrentLabel.hidden = !asksPassword;
+  passkeyCurrent.hidden = !asksPassword;
+  passkeyCurrent.required = asksPassword;
   setPasskeyStatus("");
 }
 
-passkeyForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  passkeyAdd.disabled = true;
-  setPasskeyStatus("Waiting for your passkey…");
+/** Read the passkeys afresh, and whether changing them takes a password. */
+async function listPasskeys() {
+  const res = await fetch("/api/auth/passkeys");
+  if (!res.ok) throw new Error(await errorFrom(res, `HTTP ${res.status}`));
+  const listed = (await res.json()) as {
+    passkeys: PasskeySummary[];
+    hasPassword: boolean;
+  };
+  passkeys = listed.passkeys;
+  // One set in another tab since this page was loaded.
+  if (listed.hasPassword !== hasPassword) {
+    hasPassword = listed.hasPassword;
+    fillPassword();
+  }
+  drawPasskeys();
+}
+
+async function fillPasskeys() {
+  passkeyCurrent.value = "";
+  drawPasskeys();
   try {
-    await addPasskey();
-    setPasskeyStatus("Passkey added. You can sign in with it from now on.");
+    await listPasskeys();
+  } catch (err) {
+    passkeyForm.hidden = false;
+    setPasskeyStatus((err as Error).message, true);
+  }
+}
+
+/** Do `work` on the passkeys, one thing at a time, and say how it went. */
+async function changePasskeys(
+  doing: string,
+  work: () => Promise<string | null>,
+) {
+  const buttons = [
+    passkeyAdd,
+    ...passkeyList.querySelectorAll<HTMLButtonElement>("button"),
+  ];
+  for (const button of buttons) button.disabled = true;
+  setPasskeyStatus(doing);
+  try {
+    const done = await work();
+    if (done === null) return;
+    passkeyCurrent.value = "";
+    // It is done even if the list can't be read again, so say that.
+    await listPasskeys().catch(drawPasskeys);
+    setPasskeyStatus(done);
   } catch (err) {
     // A cancelled WebAuthn prompt throws too: say so, and let them retry.
     setPasskeyStatus((err as Error).message || "Something went wrong.", true);
   } finally {
-    passkeyAdd.disabled = false;
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
+/** The password typed to confirm a change to the passkeys, if one is asked for. */
+const passkeyPassword = () => (hasPassword ? passkeyCurrent.value : undefined);
+
+passkeyForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  // Enter in the password field, where there is only removing to do.
+  if (!passkeysWork()) return;
+  changePasskeys("Waiting for your passkey…", async () =>
+    (await addPasskey(passkeyPassword()))
+      ? "Passkey added. You can sign in with it from now on."
+      : null,
+  );
+});
+
+passkeyList.addEventListener("click", (e) => {
+  const id = (e.target as Element)
+    .closest(".app-remove")
+    ?.closest<HTMLElement>("[data-id]")?.dataset.id;
+  if (!id || !passkeyCurrent.reportValidity()) return;
+  changePasskeys("Removing…", async () => {
+    const res = await changeSignIn(
+      "POST",
+      `/api/auth/passkeys/${encodeURIComponent(id)}/remove`,
+      { currentPassword: passkeyPassword() },
+    );
+    if (!res) return null;
+    passkeys = passkeys.filter((p) => p.id !== id);
+    return "Passkey removed. It no longer signs in, and your other browsers are signed out.";
+  });
+});
+
+// ---- Settings: other browsers -----------------------------------------------
+
+const othersStatus = el("others-status");
+const othersSignOut = el<HTMLButtonElement>("others-sign-out");
+
+function setOthersStatus(msg: string, isErr = false) {
+  othersStatus.textContent = msg;
+  othersStatus.classList.toggle("err", isErr);
+}
+
+el("others-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  othersSignOut.disabled = true;
+  setOthersStatus("Signing out…");
+  try {
+    if (await changeSignIn("POST", "/api/auth/logout/others", {}))
+      setOthersStatus("Your other browsers are signed out.");
+  } catch (err) {
+    setOthersStatus((err as Error).message, true);
+  } finally {
+    othersSignOut.disabled = false;
   }
 });
 
@@ -2715,20 +2854,18 @@ async function errorFrom(res: Response, fallback: string): Promise<string> {
   }
 }
 
-/** Add a passkey for the signed-in user. */
-async function addPasskey() {
-  const optRes = await fetch("/api/auth/register/options", { method: "POST" });
-  if (!optRes.ok)
-    throw new Error(await errorFrom(optRes, "couldn't start adding a passkey"));
+/**
+ * Add a passkey for the signed-in user, who gives their current password when
+ * they have one. Whether it was added: not if they were signed out meanwhile.
+ */
+async function addPasskey(currentPassword?: string): Promise<boolean> {
+  const optRes = await changeSignIn("POST", "/api/auth/register/options", {
+    currentPassword,
+  });
+  if (!optRes) return false;
   const optionsJSON = await optRes.json();
   const attResp = await startRegistration({ optionsJSON });
-  const verifyRes = await fetch("/api/auth/register/verify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(attResp),
-  });
-  if (!verifyRes.ok)
-    throw new Error(await errorFrom(verifyRes, "verification failed"));
+  return !!(await changeSignIn("POST", "/api/auth/register/verify", attResp));
 }
 
 async function doLogin() {

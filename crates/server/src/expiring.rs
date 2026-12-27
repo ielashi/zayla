@@ -118,6 +118,11 @@ impl<T> Expiring<T> {
             .map(|entry| entry.value)
     }
 
+    /// Let go of everything held for `owner`.
+    pub(crate) fn drop_all_of(&mut self, owner: &str) {
+        self.held.retain(|_, entry| entry.owner != owner);
+    }
+
     /// Everything held that hasn't lapsed.
     pub(crate) fn values(&self) -> impl Iterator<Item = &T> {
         self.held

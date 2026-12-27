@@ -18,6 +18,8 @@ standalone binaries on GitHub Releases.
   sync the Library as another account, run that as Zayla's account or as root,
   or it will miss your user file. Everything else in the Library keeps the
   permissions it has.
+- **`zayla auth-password` now signs the user out in every browser.** It used to
+  leave them signed in.
 - **Nobody is signed out by upgrading.** Going back to an older version works
   too, but every browser has to sign in again there.
 
@@ -113,6 +115,16 @@ standalone binaries on GitHub Releases.
   to sign in. Existing sessions are converted at the same time. Copies made
   before the upgrade still hold the old form, which stops working 30 days after
   each sign-in, or sooner if you sign out in that browser.
+- **Changing your password signs out your other browsers**, and so does setting
+  a first one. The browser you change it in stays signed in. Connected apps
+  stay connected: remove those under Connected apps.
+- **Settings lists your passkeys**, with when each was added and last used, and
+  can remove them. Removing one also signs out your other browsers. The only
+  way left to sign in can't be removed.
+- **Adding or removing a passkey asks for your current password**, if you have
+  one, so a browser left signed in isn't enough.
+- **"Sign out other browsers" in Settings** does just that, and leaves your
+  password as it is.
 
 ## [0.5.0] - 2026-12-20
 

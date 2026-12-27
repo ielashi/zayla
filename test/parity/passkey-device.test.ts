@@ -63,7 +63,8 @@ test("a passkey registered by someone signed in then signs them in", async () =>
 
   const options = await fetch(`${zayla.url}/api/auth/register/options`, {
     method: "POST",
-    headers: { Cookie: cookie },
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ currentPassword: "correct horse" }),
   });
   expect(options.status).toBe(200);
   const challengeCookie = options.headers.getSetCookie()[0]?.split(";")[0];

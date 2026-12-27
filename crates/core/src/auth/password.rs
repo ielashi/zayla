@@ -10,7 +10,9 @@ use std::sync::OnceLock;
 use argon2::password_hash::rand_core::OsRng;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
+use chrono::{DateTime, Utc};
 
+use super::CredentialError;
 use crate::library::{Library, User};
 
 /// The one rule a password has to meet.
@@ -66,10 +68,10 @@ pub fn hashes(library: &Library) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The id of the user, among `hashes`, whose password this is. No username is
-/// asked while a Library has one user, so every one is tried; with none to
-/// try, a decoy is checked anyway.
-pub fn whose(password: &str, hashes: &[(String, String)]) -> Option<String> {
+/// The user, among `hashes`, whose password this is, with the hash it matched.
+/// No username is asked while a Library has one user, so every one is tried;
+/// with none to try, a decoy is checked anyway.
+pub fn whose(password: &str, hashes: &[(String, String)]) -> Option<(String, String)> {
     if hashes.is_empty() {
         verify(password, decoy());
         return None;
@@ -77,7 +79,7 @@ pub fn whose(password: &str, hashes: &[(String, String)]) -> Option<String> {
     hashes
         .iter()
         .find(|(_, hash)| verify(password, hash))
-        .map(|(id, _)| id.clone())
+        .cloned()
 }
 
 impl User {
@@ -88,10 +90,47 @@ impl User {
 }
 
 impl Library {
-    /// Give `user_id` a password already hashed with [`hash`], replacing any
-    /// they had. Passkeys, sessions and Me are left as they are.
-    pub fn store_password_hash(&mut self, user_id: &str, hash: String) -> io::Result<()> {
-        self.change_user(user_id, |file| file.password_hash = Some(hash))
+    /// Give the user `token` signs in a password already hashed with [`hash`],
+    /// replacing any they had, and end their other sessions. Returns the token
+    /// of the new session that takes this one's place. Passkeys, Connections
+    /// and Me are left as they are.
+    pub fn change_password(
+        &mut self,
+        token: &str,
+        hash: String,
+        now: DateTime<Utc>,
+    ) -> Result<String, CredentialError> {
+        self.change_and_sign_out_others(token, now, |file| {
+            file.password_hash = Some(hash);
+            Ok(())
+        })
+    }
+
+    /// [`Library::change_password`] from the terminal, where there is no
+    /// session to keep: all of `user_id`'s end.
+    pub fn reset_password(&mut self, user_id: &str, hash: String) -> io::Result<()> {
+        self.change_user(user_id, |file| {
+            file.password_hash = Some(hash);
+            file.sessions.clear();
+        })
+    }
+
+    /// Sign `user_id` in with a new session, if `checked`, the hash their
+    /// password was checked against, is still theirs. Checking one takes a
+    /// while, and one replaced meanwhile must not outlast its replacement.
+    pub fn sign_in_with_password(
+        &mut self,
+        user_id: &str,
+        checked: &str,
+        now: DateTime<Utc>,
+    ) -> io::Result<Option<String>> {
+        let stands = self
+            .user(user_id)
+            .is_some_and(|u| u.file.password_hash.as_deref() == Some(checked));
+        if !stands {
+            return Ok(None);
+        }
+        self.create_session(user_id, now).map(Some)
     }
 }
 
@@ -104,6 +143,34 @@ mod tests {
         assert!(!is_acceptable("seven77"));
         assert!(!is_acceptable("🔑🔑🔑🔑"));
         assert!(is_acceptable("🔑🔑🔑🔑🔑🔑🔑🔑"));
+    }
+
+    #[test]
+    fn a_password_replaced_while_it_was_checked_signs_nobody_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut library = Library::open(dir.path(), None).unwrap();
+        let user = library
+            .create_user(crate::files::user::UserFile {
+                username: "owner".into(),
+                password_hash: Some("old".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        let now = Utc::now();
+        let token = library
+            .sign_in_with_password(&user.id, "old", now)
+            .unwrap()
+            .unwrap();
+
+        library.change_password(&token, "new".into(), now).unwrap();
+
+        assert_eq!(
+            library.sign_in_with_password(&user.id, "old", now).unwrap(),
+            None
+        );
+        assert_eq!(library.user(&user.id).unwrap().file.sessions.len(), 1);
+        library.reset_password(&user.id, "newer".into()).unwrap();
+        assert!(library.user(&user.id).unwrap().file.sessions.is_empty());
     }
 
     #[test]

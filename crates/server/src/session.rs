@@ -1,6 +1,7 @@
 //! The gate: a request is let through when its session cookie names a
 //! session in a user file that hasn't lapsed. A handler asks for
-//! [`SignedIn`] to be gated, and gets the user it is for.
+//! [`SignedIn`] to be gated, and gets the user it is for, or for
+//! [`SignedInBy`] to get the session's token too.
 
 use axum::extract::FromRequestParts;
 use axum::http::header::COOKIE;
@@ -19,6 +20,14 @@ pub const SESSION_COOKIE: &str = "zayla_session";
 #[derive(Debug, Clone)]
 pub struct SignedIn(pub User);
 
+/// [`SignedIn`], for a handler that changes how the user signs in: with the
+/// session's token, which the change is asked for by.
+#[derive(Clone)]
+pub struct SignedInBy {
+    pub user: User,
+    pub token: String,
+}
+
 /// The answer to a request carrying no valid session, wherever the gate is.
 #[derive(Debug, Clone, Copy)]
 pub struct Unauthorized;
@@ -36,6 +45,16 @@ impl FromRequestParts<AppState> for SignedIn {
         signed_in(state, &parts.headers)
             .map(SignedIn)
             .ok_or(Unauthorized)
+    }
+}
+
+impl FromRequestParts<AppState> for SignedInBy {
+    type Rejection = Unauthorized;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Unauthorized> {
+        let user = signed_in(state, &parts.headers).ok_or(Unauthorized)?;
+        let token = cookie(&parts.headers, SESSION_COOKIE).ok_or(Unauthorized)?;
+        Ok(SignedInBy { user, token })
     }
 }
 

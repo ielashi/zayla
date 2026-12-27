@@ -49,8 +49,9 @@ Usage:
                              port (as serve picks it), for a container health check
   zayla auth-list        Show registered users, passkey counts and who has a password
   zayla auth-password [<username>]
-                             Set a user's password (recover a forgotten one).
-                             Passkeys, sessions and Me are left as they are
+                             Set a user's password (recover a forgotten one) and
+                             sign them out in every browser. Passkeys, connected
+                             apps and Me are left as they are
   zayla auth-reset       Remove all users, passkeys & sessions (recover a lost passkey)
   zayla reformat         Rewrite every library file the way this version writes it,
                              leaving what each says as it is
