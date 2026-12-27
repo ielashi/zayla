@@ -1,4 +1,4 @@
-//! The server's listening socket, which a client that gives up doesn't hold up.
+//! The server's listening socket, which isn't held up by clients that give up.
 
 use std::io;
 use std::net::SocketAddr;
@@ -9,18 +9,18 @@ use tokio::net::{TcpListener, TcpStream};
 
 /// How long to wait after an error of the server's own, such as having too
 /// many files open, for it to pass.
-const PAUSE: Duration = Duration::from_secs(1);
+const PAUSE_AFTER_ERROR: Duration = Duration::from_secs(1);
 
 /// Accepts connections as axum does from a [`TcpListener`], except that a
 /// client that is gone before it is accepted never makes the next one wait.
 ///
-/// macOS accepts such a connection without an address, which axum takes for
-/// an error of the server's own and waits a second after. Clients that open
+/// macOS accepts a connection the client has reset without an address, which
+/// axum takes for an error of the server's own and waits a second after. Clients that open
 /// `localhost` at ::1 and 127.0.0.1 at once, and drop the slower, do this all
 /// the time.
-pub(crate) struct PatientListener(pub(crate) TcpListener);
+pub(crate) struct UnstalledListener(pub(crate) TcpListener);
 
-impl Listener for PatientListener {
+impl Listener for UnstalledListener {
     type Io = TcpStream;
     type Addr = SocketAddr;
 
@@ -31,7 +31,7 @@ impl Listener for PatientListener {
                 Err(err) if client_is_gone(&err) => {}
                 Err(err) => {
                     eprintln!("could not accept a connection: {err}");
-                    tokio::time::sleep(PAUSE).await;
+                    tokio::time::sleep(PAUSE_AFTER_ERROR).await;
                 }
             }
         }
@@ -63,11 +63,11 @@ mod tests {
 
     use super::*;
 
-    /// Fails without [`PatientListener`] only on macOS.
+    /// Fails without [`UnstalledListener`] only on macOS.
     #[tokio::test]
     async fn clients_gone_before_they_are_accepted_hold_up_nobody() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let mut listener = PatientListener(listener);
+        let mut listener = UnstalledListener(listener);
         let addr = listener.local_addr().unwrap();
         for _ in 0..5 {
             let gone = TcpStream::connect(addr).await.unwrap();
@@ -78,7 +78,7 @@ mod tests {
 
         // Linux accepts the ones that are gone too.
         let accepted = async { while listener.accept().await.1 != waiting {} };
-        timeout(PAUSE / 2, accepted)
+        timeout(PAUSE_AFTER_ERROR / 2, accepted)
             .await
             .expect("accepted without a pause");
     }

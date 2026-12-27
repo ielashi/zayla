@@ -48,7 +48,7 @@ pub mod session;
 pub mod setup;
 mod state;
 
-use listener::PatientListener;
+use listener::UnstalledListener;
 pub use state::AppState;
 
 /// The whole app over `state`.
@@ -108,7 +108,7 @@ pub async fn serve(
         None => println!("passkeys off: set ZAYLA_URL to the address Zayla is opened at"),
     }
     println!("Ctrl-C to stop.");
-    axum::serve(PatientListener(listener), router(state))
+    axum::serve(UnstalledListener(listener), router(state))
         .with_graceful_shutdown(shutdown)
         .await
 }

@@ -8,29 +8,6 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  harness:
-    strategy:
-      fail-fast: false
-      matrix:
-        time: [first, second]
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - id: build
-        uses: ./.github/actions/build-binary
-        with:
-          target: aarch64-apple-darwin
-      - name: Zayla
-        run: LIB=$(mktemp -d) bun .probe/measure.ts ${{ steps.build.outputs.bin }} serve 0
-        timeout-minutes: 2
-      - name: Complete parity harness
-        if: always()
-        run: bun test/parity/expected-failures.ts
-        timeout-minutes: 5
-        env:
-          PARITY_CLI: ${{ github.workspace }}/${{ steps.build.outputs.bin }}
-          PARITY_SERVER: ${{ github.workspace }}/${{ steps.build.outputs.bin }} serve
   listener:
     runs-on: macos-latest
     timeout-minutes: 20
