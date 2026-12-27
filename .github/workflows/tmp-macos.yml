@@ -8,7 +8,11 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  measure:
+  harness:
+    strategy:
+      fail-fast: false
+      matrix:
+        time: [first, second]
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -17,22 +21,27 @@ jobs:
         uses: ./.github/actions/build-binary
         with:
           target: aarch64-apple-darwin
-      - run: cd .probe && cargo build --release
-      - name: Listener that logs accept errors and goes on
-        run: bun .probe/measure.ts .probe/target/release/probe
-        timeout-minutes: 3
-      - name: Listener that sleeps after an error, as axum does
-        if: always()
-        run: bun .probe/measure.ts .probe/target/release/probe sleep | grep -v ' ok '
-        timeout-minutes: 4
       - name: Zayla
-        if: always()
         run: LIB=$(mktemp -d) bun .probe/measure.ts ${{ steps.build.outputs.bin }} serve 0
-        timeout-minutes: 4
-      - name: Tests
+        timeout-minutes: 2
+      - name: Complete parity harness
         if: always()
-        run: bun test test/parity/oauth.test.ts test/parity/password-limits.test.ts
-        timeout-minutes: 6
+        run: bun test/parity/expected-failures.ts
+        timeout-minutes: 5
         env:
           PARITY_CLI: ${{ github.workspace }}/${{ steps.build.outputs.bin }}
           PARITY_SERVER: ${{ github.workspace }}/${{ steps.build.outputs.bin }} serve
+  listener:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: bun install --frozen-lockfile
+      - name: With the fix
+        run: cargo test --locked -p zayla-server listener::
+      - name: With the missing address taken for the server's own error, which must fail
+        run: |
+          sed -i '' 's/err.raw_os_error().is_none()/false/' crates/server/src/listener.rs
+          git diff --stat
+          ! cargo test --locked -p zayla-server listener::tests::clients
