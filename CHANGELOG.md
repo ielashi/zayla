@@ -103,6 +103,9 @@ standalone binaries on GitHub Releases.
   and how many registrations and unfinished sign-ins it remembers. An app that
   isn't connected may have to be added again after a week unused, or sooner if
   very many others register. Apps already connected keep working.
+- **On macOS, Zayla no longer stalls when a connection is dropped early.** Each
+  one a browser or app closed before Zayla got to it, which is common when
+  opening `localhost`, held up everybody else for a second.
 
 ### Security
 
