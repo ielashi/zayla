@@ -306,9 +306,11 @@ async fn register_verify(
     )
 }
 
-/// The signed-in user's passkeys, as Settings shows them. No passkey has a
-/// name yet: nothing asks for one.
+/// The signed-in user's passkeys, as Settings shows them, and whether changing
+/// them takes a password, which may have been set since the page was loaded.
+/// No passkey has a name yet: nothing asks for one.
 async fn list_passkeys(SignedIn(user): SignedIn) -> Json<Value> {
+    let has_password = user.has_password();
     let passkeys: Vec<_> = user
         .file
         .passkeys
@@ -322,7 +324,7 @@ async fn list_passkeys(SignedIn(user): SignedIn) -> Json<Value> {
             })
         })
         .collect();
-    Json(json!({ "passkeys": passkeys }))
+    Json(json!({ "passkeys": passkeys, "hasPassword": has_password }))
 }
 
 /// Remove one of the signed-in user's passkeys, given their current password,

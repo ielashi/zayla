@@ -1,6 +1,7 @@
 //! The gate: a request is let through when its session cookie names a
 //! session in a user file that hasn't lapsed. A handler asks for
-//! [`SignedIn`] to be gated, and gets the user it is for.
+//! [`SignedIn`] to be gated, and gets the user it is for, or for
+//! [`SignedInBy`] to get the session's token too.
 
 use axum::extract::FromRequestParts;
 use axum::http::header::COOKIE;

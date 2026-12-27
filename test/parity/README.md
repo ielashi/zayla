@@ -59,7 +59,7 @@ helpers each live in their own module:
 | `library.ts` | The Library fixture writer: `newLibrary`, `writeDocument`, `writeNaming`, `writeUser` (which writes a session and returns its `cookie` and `token`, plus passkeys and a Provider; `sessionInClear` writes the session as versions up to 0.5 did). |
 | `provider.ts` | `startFakeProvider`, an OpenAI-compatible `/v1/chat/completions` and `/v1/models`, recording requests and which `step` of a reading each asks for; `reading(…)` builds a model's answer to both. |
 | `passkey.ts` | `PasskeyDevice`, a software authenticator (`register`, `assert`, `stored`; `backedUp` or not, `verifiesUser` or not), and `signInWithPasskey`. |
-| `agent.ts` | `connectedAgent`, an MCP client connected through the whole OAuth flow. |
+| `agent.ts` | `connectedAgent`, an MCP client connected through the whole OAuth flow, and `accessToken`, the token of a new Connection alone. |
 | `cleanup.ts` | `putAwayAfterEach(() => [agent, zayla, provider, library])`: after each test, stop what it started and remove the folders it wrote. |
 | `archive.ts` | Files to add (`PIXEL`, `pdfOf`), `isJpeg`, `jpegSize`, `browser` (a signed-in browser's calls: `documents`, `upload`, `browse`, `entity`, `search`, `send`), `readYaml` and the API's types. |
 

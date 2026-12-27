@@ -101,7 +101,13 @@ type ListedPasskey = {
 async function listed(cookie: string) {
   const res = await send("GET", "/api/auth/passkeys", cookie);
   expect(res.status).toBe(200);
-  return ((await res.json()) as { passkeys: ListedPasskey[] }).passkeys;
+  const { passkeys, hasPassword } = (await res.json()) as {
+    passkeys: ListedPasskey[];
+    hasPassword: boolean;
+  };
+  const me = await send("GET", "/api/auth/me", cookie);
+  expect(await me.json()).toMatchObject({ user: { hasPassword } });
+  return passkeys;
 }
 
 const userPath = (id: string) => join(library, "users", `${id}.yaml`);
@@ -399,7 +405,7 @@ test("signing out other browsers ends their sessions and changes nothing else", 
   expect(after).toEqual(was);
 });
 
-test("connected apps outlast all of it, and their access token changes no credentials", async () => {
+test("Connections outlast all of it, and their access token changes no credentials", async () => {
   library = await newLibrary();
   const device = new PasskeyDevice(ZAYLA_URL);
   const { id, cookie } = await writeUser(library, {

@@ -2430,7 +2430,7 @@ el("lang-form").addEventListener("submit", async (e) => {
  * it refuses. Signed out from another browser meanwhile, there is nothing to
  * change here any more, so the gate takes over and the answer is null.
  */
-async function askSignIn(
+async function changeSignIn(
   method: string,
   path: string,
   body: unknown,
@@ -2485,7 +2485,7 @@ el("pw-form").addEventListener("submit", async (e) => {
   pwSave.disabled = true;
   setPwStatus("Saving…");
   try {
-    const res = await askSignIn("PUT", "/api/auth/password", {
+    const res = await changeSignIn("PUT", "/api/auth/password", {
       password: pwNew.value,
       currentPassword: hasPassword ? pwCurrent.value : undefined,
     });
@@ -2551,17 +2551,31 @@ function drawPasskeys() {
   passkeyCurrentLabel.hidden = !asksPassword;
   passkeyCurrent.hidden = !asksPassword;
   passkeyCurrent.required = asksPassword;
-  passkeyCurrent.value = "";
   setPasskeyStatus("");
 }
 
+/** Read the passkeys afresh, and whether changing them takes a password. */
+async function listPasskeys() {
+  const res = await fetch("/api/auth/passkeys");
+  if (!res.ok) throw new Error(await errorFrom(res, `HTTP ${res.status}`));
+  const listed = (await res.json()) as {
+    passkeys: PasskeySummary[];
+    hasPassword: boolean;
+  };
+  passkeys = listed.passkeys;
+  // One set in another tab since this page was loaded.
+  if (listed.hasPassword !== hasPassword) {
+    hasPassword = listed.hasPassword;
+    fillPassword();
+  }
+  drawPasskeys();
+}
+
 async function fillPasskeys() {
+  passkeyCurrent.value = "";
   drawPasskeys();
   try {
-    const res = await fetch("/api/auth/passkeys");
-    if (!res.ok) throw new Error(await errorFrom(res, `HTTP ${res.status}`));
-    passkeys = ((await res.json()) as { passkeys: PasskeySummary[] }).passkeys;
-    drawPasskeys();
+    await listPasskeys();
   } catch (err) {
     passkeyForm.hidden = false;
     setPasskeyStatus((err as Error).message, true);
@@ -2582,7 +2596,9 @@ async function changePasskeys(
   try {
     const done = await work();
     if (done === null) return;
-    await fillPasskeys();
+    passkeyCurrent.value = "";
+    // It is done even if the list can't be read again, so say that.
+    await listPasskeys().catch(drawPasskeys);
     setPasskeyStatus(done);
   } catch (err) {
     // A cancelled WebAuthn prompt throws too: say so, and let them retry.
@@ -2612,15 +2628,14 @@ passkeyList.addEventListener("click", (e) => {
     ?.closest<HTMLElement>("[data-id]")?.dataset.id;
   if (!id || !passkeyCurrent.reportValidity()) return;
   changePasskeys("Removing…", async () => {
-    const res = await askSignIn(
+    const res = await changeSignIn(
       "POST",
       `/api/auth/passkeys/${encodeURIComponent(id)}/remove`,
       { currentPassword: passkeyPassword() },
     );
-    return (
-      res &&
-      "Passkey removed. It no longer signs in, and your other browsers are signed out."
-    );
+    if (!res) return null;
+    passkeys = passkeys.filter((p) => p.id !== id);
+    return "Passkey removed. It no longer signs in, and your other browsers are signed out.";
   });
 });
 
@@ -2639,7 +2654,7 @@ el("others-form").addEventListener("submit", async (e) => {
   othersSignOut.disabled = true;
   setOthersStatus("Signing out…");
   try {
-    if (await askSignIn("POST", "/api/auth/logout/others", {}))
+    if (await changeSignIn("POST", "/api/auth/logout/others", {}))
       setOthersStatus("Your other browsers are signed out.");
   } catch (err) {
     setOthersStatus((err as Error).message, true);
@@ -2844,13 +2859,13 @@ async function errorFrom(res: Response, fallback: string): Promise<string> {
  * they have one. Whether it was added: not if they were signed out meanwhile.
  */
 async function addPasskey(currentPassword?: string): Promise<boolean> {
-  const optRes = await askSignIn("POST", "/api/auth/register/options", {
+  const optRes = await changeSignIn("POST", "/api/auth/register/options", {
     currentPassword,
   });
   if (!optRes) return false;
   const optionsJSON = await optRes.json();
   const attResp = await startRegistration({ optionsJSON });
-  return !!(await askSignIn("POST", "/api/auth/register/verify", attResp));
+  return !!(await changeSignIn("POST", "/api/auth/register/verify", attResp));
 }
 
 async function doLogin() {

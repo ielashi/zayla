@@ -1,6 +1,6 @@
 /**
  * Calendar dates as Zayla keeps them: `yyyy-mm-dd`, a day with no time and no
- * time zone. Shared by the server, which checks the dates it is given, and the
+ * time zone; and the moments beside them, ISO timestamps. Shared by the server, which checks the dates it is given, and the
  * browser, which shows them.
  */
 

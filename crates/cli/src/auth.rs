@@ -43,7 +43,7 @@ pub fn list() -> Result<(), Failure> {
 
 /// `zayla auth-password [<username>]`: give a user a new password, read twice
 /// from the terminal (or from what is piped in), and sign them out everywhere.
-/// Passkeys, connected apps and Me are left as they are.
+/// Passkeys, Connections and Me are left as they are.
 pub fn password(args: &[String]) -> Result<(), Failure> {
     let mut library = open::to_write("auth-password")?;
     let users = users_by_age(&library);

@@ -113,7 +113,8 @@ In Settings, under **Sign-in**, remove any passkey you don't recognize and
 change your password. Either one signs out every other browser. Then check
 **Connected apps**, which stay connected until you remove them there. If you
 can't sign in yourself, stop Zayla and run `zayla auth-password`, which sets a
-new password and signs out every browser.
+new password and signs out every browser. Then start Zayla, sign in and go
+through the passkeys and connected apps, which it leaves as they are.
 
 ### Connecting an agent
 

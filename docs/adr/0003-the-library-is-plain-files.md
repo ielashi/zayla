@@ -95,11 +95,12 @@ so it is kept as given, behind the file's mode. The Library's writer closes
 user files it finds open to others when it opens the Library, and warns and
 carries on where the filesystem or their ownership doesn't allow it. Written by
 a command run as root, they still go to the account that owns `users/`, so the
-server can open them afterwards. A passkey is kept with the host it was made for
-(`rp_id`), the only one it works at, so that Zayla can tell whether it is still a
-way in; one from before that was recorded is taken to work, and gets it when it
-next signs in. So
+server can open them afterwards. So
 browsing or backing up `users/` takes the account Zayla runs as, or root.
+
+**A passkey is kept with the host it was made for** (`rp_id`), the only one it
+works at, so that Zayla can tell whether it is still a way to sign in. One added
+before that was recorded is taken to work, and gets it when it next signs in.
 
 **One writer at a time.** SQLite let the CLI and the server write side by side.
 Files do not, so a lock file marks the process that writes: commands that change
