@@ -3,6 +3,7 @@
 //! serde type, whose field order is the order the TypeScript backend writes.
 
 use std::fmt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, fchown, lchown};
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
@@ -112,12 +113,28 @@ pub fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<T, UnreadableFile> 
     }
 }
 
+/// Who may open a file Zayla writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    /// Whoever the umask allows, as for most of the Library: people browse
+    /// and sync it as plain files.
+    Umask,
+    /// Its owner alone, as for the credentials in a user file.
+    OwnerOnly,
+}
+
 /// Write `bytes` to `path` whole: to a file beside it, synced, then moved into
 /// place, so a reader never sees half a file and a crash leaves the old one.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_whole(path, bytes, Access::Umask)
+}
+
+/// As [`write_atomic`]. With [`Access::OwnerOnly`], the file beside it is
+/// closed to others before anything is in it, and a folder made for it is too.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8], access: Access) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        create_dir(dir, access)?;
     }
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let beside = path.with_file_name(format!(
@@ -125,7 +142,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::process::id(),
         uuid::Uuid::new_v4()
     ));
-    let written = std::fs::File::create(&beside)
+    let written = create_file(&beside, access)
         .and_then(|mut file| {
             file.write_all(bytes)?;
             file.sync_all()
@@ -137,10 +154,66 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     written
 }
 
+/// Create a file that isn't there yet, open to `access` from its first moment.
+fn create_file(path: &Path, access: Access) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    if access == Access::OwnerOnly {
+        options.mode(0o600);
+    }
+    let file = options.open(path)?;
+    if access == Access::OwnerOnly
+        && let Some(dir) = path.parent()
+    {
+        // Only root may give a file away; anyone else keeps it as theirs.
+        let (uid, gid) = keeper(dir)?;
+        if file.metadata()?.uid() != uid {
+            let _ = fchown(&file, Some(uid), Some(gid));
+        }
+    }
+    Ok(file)
+}
+
+/// The account, and its group, that a file open to its owner alone has to
+/// belong to in `dir`: the folder's owner or, where root made the folder, the
+/// owner of the one it is in. A command run as root would otherwise leave
+/// files the account Zayla's server runs as can't open.
+fn keeper(dir: &Path) -> std::io::Result<(u32, u32)> {
+    let mut owner = std::fs::metadata(dir)?;
+    if owner.uid() == 0
+        && let Some(above) = dir.parent()
+    {
+        owner = std::fs::metadata(above)?;
+    }
+    Ok((owner.uid(), owner.gid()))
+}
+
+/// Make sure the folder `dir` is there. `access` is for `dir` itself, when it
+/// is made here; the folders above it are the Library's, as the umask has them.
+fn create_dir(dir: &Path, access: Access) -> std::io::Result<()> {
+    if access == Access::Umask || dir.is_dir() {
+        return std::fs::create_dir_all(dir);
+    }
+    if let Some(above) = dir.parent() {
+        std::fs::create_dir_all(above)?;
+    }
+    std::fs::DirBuilder::new().mode(0o700).create(dir)?;
+    let (uid, gid) = keeper(dir)?;
+    if std::fs::metadata(dir)?.uid() != uid {
+        let _ = lchown(dir, Some(uid), Some(gid));
+    }
+    Ok(())
+}
+
 /// Write `value` to `path` as YAML, whole (see [`write_atomic`]).
 pub fn write_yaml<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    write_yaml_for(path, value, Access::Umask)
+}
+
+/// As [`write_yaml`], open to `access`.
+fn write_yaml_for<T: Serialize>(path: &Path, value: &T, access: Access) -> std::io::Result<()> {
     let text = serde_norway::to_string(value).map_err(std::io::Error::other)?;
-    write_atomic(path, text.as_bytes())
+    write_whole(path, text.as_bytes(), access)
 }
 
 /// A field that reads as its default when it is `null`, as well as when it is missing.
@@ -150,4 +223,20 @@ where
     T: Default + Deserialize<'de>,
 {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn an_owner_only_file_is_closed_to_others_before_anything_is_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = create_file(&dir.path().join("f"), Access::OwnerOnly).unwrap();
+        let metadata = file.metadata().unwrap();
+        assert_eq!(metadata.len(), 0);
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    }
 }

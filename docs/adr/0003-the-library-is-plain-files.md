@@ -86,6 +86,18 @@ Library restored beside a newer `derived/` — is built again. A process that
 only reads never touches the file the server has open: it searches a private
 copy in memory, brought in step the same way.
 
+**User files are their owner's alone.** They are the one part of the Library
+that holds credentials, so `users/` is mode 0700 and each file in it 0600, from
+the moment its temporary copy is made; every other file has the mode the umask
+gives it, to be browsed and synced. A session's token, like a Connection's
+refresh token, is kept only as its SHA-256. The Provider's key has to be sent,
+so it is kept as given, behind the file's mode. The Library's writer closes
+user files it finds open to others when it opens the Library, and warns and
+carries on where the filesystem or their ownership doesn't allow it. Written by
+a command run as root, they still go to the account that owns `users/`, so the
+server can open them afterwards. So
+browsing or backing up `users/` takes the account Zayla runs as, or root.
+
 **One writer at a time.** SQLite let the CLI and the server write side by side.
 Files do not, so a lock file marks the process that writes: commands that change
 the Library refuse while the server runs, and those that only read keep working.
@@ -95,7 +107,12 @@ same stale lock only one ever takes it.
 
 **No migration ladder.** Fields are only ever added and a reader supplies the
 default for one that is missing. A change that cannot be made that way is a
-one-off rewrite of the files, written for that change and then deleted.
+one-off rewrite of the files, written for that change and then deleted. Hashing
+the session tokens that versions up to 0.5 kept in clear is one: the writer
+rewrites such a user file when it opens the Library. The hash has a field of
+its own, `token_sha256`, so an older version finds a session with no token and
+asks for a new sign-in, rather than taking the hash for one. As with every
+write, fields Zayla doesn't know and comments in the file are not kept.
 
 **Opening the Library reads every `document.yaml`.** That is the price of having
 no authority but the files, and at ten thousand Documents it is a second or two.

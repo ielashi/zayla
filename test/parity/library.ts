@@ -189,6 +189,8 @@ export type WrittenUser = {
   id: string;
   /** The `Cookie` header that carries the session written for them. */
   cookie: string;
+  /** The token in that cookie, which the user file holds only as its hash. */
+  token: string;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -197,7 +199,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Write a user under `users/<id>.yaml`, signed in with one session whose
  * cookie is returned. They sign in with `password` and `passkeys`, if given;
  * have marked the Person with id `me` as Me, if given; and send Documents to
- * `provider`, if given.
+ * `provider`, if given. Their session is kept as its token's hash, or, with
+ * `sessionInClear`, as the token itself, the way versions up to 0.5 wrote it.
  */
 export async function writeUser(
   library: string,
@@ -209,6 +212,7 @@ export async function writeUser(
     readingLanguages?: string[];
     me?: number;
     provider?: ProviderSeed;
+    sessionInClear?: boolean;
   },
 ): Promise<WrittenUser> {
   const id = crypto.randomUUID();
@@ -253,12 +257,18 @@ export async function writeUser(
       })),
       sessions: [
         {
-          token,
+          ...(user.sessionInClear
+            ? { token }
+            : {
+                token_sha256: new Bun.CryptoHasher("sha256")
+                  .update(token)
+                  .digest("hex"),
+              }),
           created_at: now.toISOString(),
           expires_at: new Date(now.getTime() + 30 * DAY_MS).toISOString(),
         },
       ],
     }),
   );
-  return { id, cookie: `${SESSION_COOKIE}=${token}` };
+  return { id, cookie: `${SESSION_COOKIE}=${token}`, token };
 }

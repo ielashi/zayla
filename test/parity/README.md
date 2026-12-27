@@ -37,7 +37,9 @@ Unset, every command runs `target/debug/zayla`. With `writer` and `reader` set
 to different backends, the harness checks that each reads what the other
 wrote: this is how, at the cutover, the Rust backend was shown to read the
 TypeScript backend's Libraries and the reverse, so that rolling back is
-running the previous image on the same Library.
+running the previous image on the same Library. A backend from before sessions
+were kept as hashes (0.5 and earlier) signs nobody in from the sessions
+`writeUser` writes, so tests that use its `cookie` fail against one.
 
 A backend is started with only `PATH`, `LIBRARY_DIR` and, when a test names
 them, `ZAYLA_URL` and `OPENROUTER_BASE_URL` (where it reaches OpenRouter,
@@ -54,7 +56,7 @@ helpers each live in their own module:
 | Module | What it gives a test |
 |---|---|
 | `backend.ts` | `writer` and `reader`: `start(library, { zaylaUrl, openRouterUrl })` a server (whose `output()` is what it has printed), `run(library, args, { input })` the CLI. `signIn` with a password. |
-| `library.ts` | The Library fixture writer: `newLibrary`, `writeDocument`, `writeNaming`, `writeUser` (which writes a session and returns its `cookie`, plus passkeys and a Provider). |
+| `library.ts` | The Library fixture writer: `newLibrary`, `writeDocument`, `writeNaming`, `writeUser` (which writes a session and returns its `cookie` and `token`, plus passkeys and a Provider; `sessionInClear` writes the session as versions up to 0.5 did). |
 | `provider.ts` | `startFakeProvider`, an OpenAI-compatible `/v1/chat/completions` and `/v1/models`, recording requests and which `step` of a reading each asks for; `reading(…)` builds a model's answer to both. |
 | `passkey.ts` | `PasskeyDevice`, a software authenticator (`register`, `assert`, `stored`; `backedUp` or not, `verifiesUser` or not), and `signInWithPasskey`. |
 | `agent.ts` | `connectedAgent`, an MCP client connected through the whole OAuth flow. |

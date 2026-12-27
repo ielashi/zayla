@@ -9,6 +9,7 @@ use std::io;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Duration, Utc};
+use sha2::{Digest, Sha256};
 
 use crate::files;
 use crate::files::user::{SessionFile, UserFile};
@@ -27,6 +28,15 @@ pub fn random_token(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).expect("the system has a source of randomness");
     URL_SAFE_NO_PAD.encode(buf)
+}
+
+/// A token as the user file keeps it: SHA-256, in lowercase hex. Fast is fine,
+/// as a [`random_token`] is far too long to guess.
+pub(crate) fn token_hash(token: &str) -> String {
+    Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Whether a session that expires at `expires_at` has lapsed by `now`. An
@@ -57,22 +67,18 @@ impl Library {
             id: uuid::Uuid::new_v4().to_string(),
             file,
         };
-        let path = files::users_dir(self.root()).join(format!("{}.yaml", user.id));
-        files::write_yaml(&path, &user.file)?;
+        files::user::write_user(self.root(), &user.id, &user.file)?;
         self.users.insert(user.id.clone(), user.clone());
         Ok(user)
     }
 
     /// The user a session token signs in, if it is one of theirs and hasn't lapsed.
     pub fn session_user(&self, token: &str, now: DateTime<Utc>) -> Option<&User> {
-        if token.is_empty() {
-            return None;
-        }
         self.users.values().find(|user| {
             user.file
                 .sessions
                 .iter()
-                .any(|s| s.token == token && !lapsed(&s.expires_at, now))
+                .any(|s| s.is_for(token) && !lapsed(&s.expires_at, now))
         })
     }
 
@@ -85,7 +91,7 @@ impl Library {
         let owner = self
             .users
             .values()
-            .find(|u| u.file.sessions.iter().any(|s| s.token == token))
+            .find(|u| u.file.sessions.iter().any(|s| s.is_for(token)))
             .map(|u| u.id.clone());
         if let Some(owner) = owner {
             // Gone from memory even if the file can't be written: it has lapsed.
@@ -96,12 +102,14 @@ impl Library {
         None
     }
 
-    /// Sign `user_id` in with a new session, whose token goes in the cookie.
+    /// Sign `user_id` in with a new session, whose token goes in the cookie;
+    /// their file holds only its hash.
     /// Their sessions that have lapsed go while the file is written anyway.
     pub fn create_session(&mut self, user_id: &str, now: DateTime<Utc>) -> io::Result<String> {
         let token = random_token(32);
         let session = SessionFile {
-            token: token.clone(),
+            token_sha256: Some(token_hash(&token)),
+            token: None,
             created_at: iso(now),
             expires_at: iso(now + SESSION_TTL),
         };
@@ -129,10 +137,10 @@ impl Library {
         let owner = self
             .users
             .values()
-            .find(|u| u.file.sessions.iter().any(|s| s.token == token))
+            .find(|u| u.file.sessions.iter().any(|s| s.is_for(token)))
             .map(|u| u.id.clone());
         match owner {
-            Some(id) => self.change_user(&id, |file| file.sessions.retain(|s| s.token != token)),
+            Some(id) => self.change_user(&id, |file| file.sessions.retain(|s| !s.is_for(token))),
             None => Ok(()),
         }
     }
@@ -191,5 +199,111 @@ mod tests {
         assert!(!Library::open(dir.path(), None).unwrap().has_users());
         // A Library that never had anyone is reset just as well.
         library.remove_all_users().unwrap();
+    }
+
+    /// A user file as versions up to 0.5 wrote it, with `sessions` as given.
+    fn old_user_file(dir: &std::path::Path, sessions: &str) -> std::path::PathBuf {
+        let path = dir.join("users").join("u1.yaml");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            format!(
+                "username: owner\ncreated_at: 2026-01-02T03:04:05.000Z\nprovider:\n  \
+                 kind: custom\n  base_url: http://mock.test/v1\n  model: m\n  api_key: sk-kept\n\
+                 sessions:\n{sessions}"
+            ),
+        )
+        .unwrap();
+        path
+    }
+
+    /// The SHA-256 of "abc", as `sha256sum` writes it.
+    const ABC_SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    const EXPIRES: &str = "2999-01-01T00:00:00.000Z";
+
+    #[test]
+    fn a_session_is_kept_only_as_its_tokens_hash_which_signs_nobody_in() {
+        let (dir, mut library) = library();
+        let user = library.create_user(owner()).unwrap();
+        let now = Utc::now();
+        let token = library.create_session(&user.id, now).unwrap();
+
+        let path = dir.path().join("users").join(format!("{}.yaml", user.id));
+        assert!(!std::fs::read_to_string(path).unwrap().contains(&token));
+        let kept = library.user(&user.id).unwrap().file.sessions[0]
+            .token_sha256
+            .clone()
+            .unwrap();
+        assert!(library.signed_in(&kept, now).is_none());
+        library.end_session(&kept).unwrap();
+        assert!(library.signed_in(&token, now).is_some());
+        library.end_session(&token).unwrap();
+        assert!(library.signed_in(&token, now).is_none());
+    }
+
+    #[test]
+    fn a_writer_hashes_the_tokens_an_older_version_kept_and_their_browsers_stay_signed_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = old_user_file(
+            dir.path(),
+            &format!("- token: abc\n  created_at: a\n  expires_at: {EXPIRES}\n"),
+        );
+
+        let library = Library::open(dir.path(), Some("test")).unwrap();
+
+        let now = Utc::now();
+        assert!(library.session_user("abc", now).is_some());
+        assert!(library.session_user(ABC_SHA256, now).is_none());
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains(&format!("- token_sha256: {ABC_SHA256}")),
+            "{text}"
+        );
+        assert!(!text.contains("token: "), "{text}");
+        assert!(text.contains("api_key: sk-kept"), "{text}");
+        assert!(text.contains("created_at: a"), "{text}");
+        assert!(text.contains(EXPIRES), "{text}");
+
+        // Opened again, it is already as it should be, and still works.
+        drop(library);
+        let library = Library::open(dir.path(), Some("test")).unwrap();
+        assert!(library.session_user("abc", now).is_some());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn a_reader_takes_an_older_versions_sessions_without_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = old_user_file(
+            dir.path(),
+            &format!("- token: abc\n  expires_at: {EXPIRES}\n"),
+        );
+        let before = std::fs::read_to_string(&path).unwrap();
+
+        let library = Library::open(dir.path(), None).unwrap();
+
+        assert!(library.session_user("abc", Utc::now()).is_some());
+        assert!(library.session_user(ABC_SHA256, Utc::now()).is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn a_session_with_a_hash_never_takes_its_token_field_and_an_empty_one_signs_nobody_in() {
+        let dir = tempfile::tempdir().unwrap();
+        // The second is what version 0.5 leaves of a session it finds hashed.
+        old_user_file(
+            dir.path(),
+            &format!(
+                "- token: {ABC_SHA256}\n  token_sha256: {ABC_SHA256}\n  expires_at: {EXPIRES}\n\
+                 - token: ''\n  expires_at: {EXPIRES}\n"
+            ),
+        );
+
+        let mut library = Library::open(dir.path(), Some("test")).unwrap();
+
+        let now = Utc::now();
+        assert!(library.signed_in(ABC_SHA256, now).is_none());
+        assert!(library.signed_in("", now).is_none());
+        assert!(library.signed_in("abc", now).is_some());
     }
 }
