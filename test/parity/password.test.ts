@@ -207,7 +207,8 @@ test("a passkey-only user can add a password, and then sign in with it", async (
   const res = await choosePassword(before, cookie, { password: PASSWORD });
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ hasPassword: true });
-  expect((await me(before, cookie)).user?.hasPassword).toBe(true);
+  const fresh = setSessionCookie(res).split(";")[0] ?? "";
+  expect((await me(before, fresh)).user?.hasPassword).toBe(true);
   await before.stop();
 
   const stored = await userFile(id);
@@ -246,8 +247,10 @@ test("changing a password takes the current one, and only then replaces it", asy
   zayla = await reader.start(library);
   expect((await passwordLogin(zayla, next)).status).toBe(200);
   expect((await passwordLogin(zayla, PASSWORD)).status).toBe(401);
-  // The session it was changed from carries on.
-  expect((await me(zayla, cookie)).authenticated).toBe(true);
+  // The browser it was changed from carries on, with a new session.
+  const fresh = setSessionCookie(changed).split(";")[0] ?? "";
+  expect((await me(zayla, fresh)).authenticated).toBe(true);
+  expect((await me(zayla, cookie)).authenticated).toBe(false);
 });
 
 test("a password under 8 characters is refused, saying why, and nothing else is", async () => {

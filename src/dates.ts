@@ -23,6 +23,17 @@ export function formatDate(value: string, locale?: string): string {
   });
 }
 
+/** A moment (an ISO timestamp) as the day and time it was where the reader is. */
+export function formatMoment(value: string, locale?: string): string {
+  return new Date(value).toLocaleString(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 /** Whether `value` is a day that exists, written `yyyy-mm-dd`. */
 export function isCalendarDate(value: unknown): value is string {
   if (typeof value !== "string") return false;

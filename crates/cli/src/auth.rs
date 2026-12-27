@@ -42,8 +42,8 @@ pub fn list() -> Result<(), Failure> {
 }
 
 /// `zayla auth-password [<username>]`: give a user a new password, read twice
-/// from the terminal (or from what is piped in). Passkeys, sessions and Me
-/// are left as they are.
+/// from the terminal (or from what is piped in), and sign them out everywhere.
+/// Passkeys, connected apps and Me are left as they are.
 pub fn password(args: &[String]) -> Result<(), Failure> {
     let mut library = open::to_write("auth-password")?;
     let users = users_by_age(&library);
@@ -76,9 +76,9 @@ pub fn password(args: &[String]) -> Result<(), Failure> {
         return Err(Failure("the passwords don't match".into()));
     }
     library
-        .store_password_hash(&id, password::hash(&chosen))
+        .reset_password(&id, password::hash(&chosen))
         .map_err(|e| Failure(e.to_string()))?;
-    println!("password set for {username}");
+    println!("password set for {username}, who is now signed out in every browser");
     Ok(())
 }
 

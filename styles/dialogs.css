@@ -111,9 +111,12 @@
 .settings .same-as-row[hidden] {
   display: none;
 }
-/* Held near the top, not centred, so switching tabs never moves the tab row. */
+/* Held near the top, not centred, so switching tabs never moves the tab row,
+   and kept that much shorter, so a tall tab scrolls to its end. */
 .settings {
-  margin-top: min(10vh, 80px);
+  --top: min(10vh, 80px);
+  margin-top: var(--top);
+  max-height: calc(100dvh - var(--top) - 16px);
 }
 .settings-head {
   display: flex;

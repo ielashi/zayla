@@ -191,7 +191,7 @@ test("registering asks for a discoverable passkey for this address, excluding th
   expect(firstCookie(res)).toStartWith("zayla_challenge=");
 });
 
-test("a registered passkey is written to the user file as @simplewebauthn stores it, and signs in on another backend", async () => {
+test("a registered passkey is written to the user file as @simplewebauthn stores it, with the host it is for, and signs in on another backend", async () => {
   library = await newLibrary();
   const { id, cookie } = await writeUser(library, { username: "owner" });
   const before = await writer.start(library, { zaylaUrl: ZAYLA_URL });
@@ -214,6 +214,7 @@ test("a registered passkey is written to the user file as @simplewebauthn stores
       transports: ["internal"],
       device_type: "singleDevice",
       backed_up: false,
+      rp_id: "zayla.example.com",
       created_at: expect.any(String),
       last_used_at: null,
     },
@@ -224,6 +225,7 @@ test("a registered passkey is written to the user file as @simplewebauthn stores
       transports: ["internal"],
       device_type: "multiDevice",
       backed_up: true,
+      rp_id: "zayla.example.com",
       created_at: expect.any(String),
       last_used_at: null,
     },

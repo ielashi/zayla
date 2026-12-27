@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { formatDate, isCalendarDate } from "./dates.ts";
+import { formatDate, formatMoment, isCalendarDate } from "./dates.ts";
 
 let zone: string | undefined;
 beforeEach(() => {
@@ -17,6 +17,12 @@ test("a calendar date shows as that day, even where midnight UTC is still the da
 
 test("a moment shows as the day it was where the reader is", () => {
   expect(formatDate("2026-01-02T03:04:05.000Z", "en-GB")).toBe("1 Jan 2026");
+});
+
+test("a moment with its time is told in the reader's own zone", () => {
+  expect(formatMoment("2026-01-02T03:04:05.000Z", "en-GB")).toBe(
+    "1 Jan 2026, 19:04",
+  );
 });
 
 test.each([

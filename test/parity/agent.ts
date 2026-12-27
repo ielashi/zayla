@@ -16,6 +16,21 @@ export async function connectedAgent(
   zayla: RunningZayla,
   password: string,
 ): Promise<Client> {
+  const token = await accessToken(zayla, password);
+  const client = new Client({ name: "test-agent", version: "0" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${zayla.url}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+  return client;
+}
+
+/** The access token of a new Connection of the user who signs in with `password`. */
+export async function accessToken(
+  zayla: RunningZayla,
+  password: string,
+): Promise<string> {
   const registered = await fetch(`${zayla.url}/oauth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -69,12 +84,5 @@ export async function connectedAgent(
     }),
   });
   const { access_token } = (await token.json()) as { access_token: string };
-
-  const client = new Client({ name: "test-agent", version: "0" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${zayla.url}/mcp`), {
-      requestInit: { headers: { Authorization: `Bearer ${access_token}` } },
-    }),
-  );
-  return client;
+  return access_token;
 }

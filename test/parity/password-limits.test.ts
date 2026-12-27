@@ -131,7 +131,7 @@ test(
   TIMEOUT,
 );
 
-test("changing a password too many times at once is refused, and the rest go through", async () => {
+test("changing a password too many times at once is refused, and one of the rest goes through", async () => {
   library = await newLibrary();
   const { cookie } = await writeUser(library, {
     username: "owner",
@@ -149,7 +149,10 @@ test("changing a password too many times at once is refused, and the rest go thr
       { Cookie: cookie },
     ),
   );
-  expect(new Set(statuses)).toEqual(new Set([200, 429]));
+  // The one that goes through ends the session the others were asked from.
+  expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+  expect(statuses).toContain(429);
+  expect(new Set(statuses)).toEqual(new Set([200, 401, 429]));
 });
 
 test("finishing Setup too many times at once is refused, and one of the rest claims the Library", async () => {

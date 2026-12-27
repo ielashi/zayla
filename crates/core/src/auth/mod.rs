@@ -3,7 +3,14 @@
 //!
 //! Every change to a user writes their file first and the Library's memory
 //! only once it is written, so a write that fails leaves the user as they were.
+//!
+//! Changing a password, adding or removing a passkey and signing out other
+//! browsers are asked for by a session's token, which has to be good when the
+//! change is written, not only when the request came in. Each but adding a
+//! passkey ends every session its user had, so a session that is still good
+//! also says that the password hasn't changed since it was checked.
 
+use std::fmt;
 use std::io;
 
 use base64::Engine;
@@ -32,7 +39,7 @@ pub fn random_token(bytes: usize) -> String {
 
 /// A token as the user file keeps it: SHA-256, in lowercase hex. Fast is fine,
 /// as a [`random_token`] is far too long to guess.
-pub(crate) fn token_hash(token: &str) -> String {
+pub fn token_hash(token: &str) -> String {
     Sha256::digest(token.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -43,6 +50,49 @@ pub(crate) fn token_hash(token: &str) -> String {
 /// expiry that can't be read never lapses, as in the TypeScript backend.
 fn lapsed(expires_at: &str, now: DateTime<Utc>) -> bool {
     DateTime::parse_from_rfc3339(expires_at).is_ok_and(|at| at < now)
+}
+
+/// Why a change to how someone signs in wasn't made. Nothing was written.
+#[derive(Debug)]
+pub enum CredentialError {
+    /// The session that asked for it has ended.
+    SignedOut,
+    /// They have no such passkey.
+    NoSuchPasskey,
+    /// It would leave them no way to sign in.
+    LastWayIn,
+    Io(io::Error),
+}
+
+impl fmt::Display for CredentialError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CredentialError::SignedOut => f.write_str("unauthorized"),
+            CredentialError::NoSuchPasskey => f.write_str("not found"),
+            CredentialError::LastWayIn => f.write_str(
+                "this is the only way left to sign in; set a password or add another passkey first",
+            ),
+            CredentialError::Io(e) => e.fmt(f),
+        }
+    }
+}
+
+impl From<io::Error> for CredentialError {
+    fn from(e: io::Error) -> Self {
+        CredentialError::Io(e)
+    }
+}
+
+/// A new session from `now`: its token, for the cookie, and what the user file keeps.
+fn new_session(now: DateTime<Utc>) -> (String, SessionFile) {
+    let token = random_token(32);
+    let session = SessionFile {
+        token_sha256: Some(token_hash(&token)),
+        token: None,
+        created_at: iso(now),
+        expires_at: iso(now + SESSION_TTL),
+    };
+    (token, session)
 }
 
 impl Library {
@@ -106,18 +156,43 @@ impl Library {
     /// their file holds only its hash.
     /// Their sessions that have lapsed go while the file is written anyway.
     pub fn create_session(&mut self, user_id: &str, now: DateTime<Utc>) -> io::Result<String> {
-        let token = random_token(32);
-        let session = SessionFile {
-            token_sha256: Some(token_hash(&token)),
-            token: None,
-            created_at: iso(now),
-            expires_at: iso(now + SESSION_TTL),
-        };
+        let (token, session) = new_session(now);
         self.change_user(user_id, |file| {
             file.sessions.retain(|s| !lapsed(&s.expires_at, now));
             file.sessions.push(session);
         })?;
         Ok(token)
+    }
+
+    /// Make `change` to the user `token` signs in and, in the same write, end
+    /// all their sessions but a new one, whose token is returned for the
+    /// browser that asked. The token it came with ends too, since whoever is
+    /// being signed out may hold a copy of it.
+    pub(crate) fn change_and_sign_out_others(
+        &mut self,
+        token: &str,
+        now: DateTime<Utc>,
+        change: impl FnOnce(&mut UserFile) -> Result<(), CredentialError>,
+    ) -> Result<String, CredentialError> {
+        let user = self
+            .session_user(token, now)
+            .ok_or(CredentialError::SignedOut)?;
+        let (id, mut file) = (user.id.clone(), user.file.clone());
+        change(&mut file)?;
+        let (fresh, session) = new_session(now);
+        file.sessions = vec![session];
+        self.save_user(&id, file)?;
+        Ok(fresh)
+    }
+
+    /// End every session of the user `token` signs in but a new one, whose
+    /// token is returned.
+    pub fn sign_out_others(
+        &mut self,
+        token: &str,
+        now: DateTime<Utc>,
+    ) -> Result<String, CredentialError> {
+        self.change_and_sign_out_others(token, now, |_| Ok(()))
     }
 
     /// Remove every user, with their passkeys, sessions, Providers,
@@ -199,6 +274,74 @@ mod tests {
         assert!(!Library::open(dir.path(), None).unwrap().has_users());
         // A Library that never had anyone is reset just as well.
         library.remove_all_users().unwrap();
+    }
+
+    #[test]
+    fn signing_out_others_leaves_one_new_session_and_everyone_else_alone() {
+        let (dir, mut library) = library();
+        let user = library.create_user(owner()).unwrap();
+        let second = library
+            .create_user(UserFile {
+                username: "second".into(),
+                ..UserFile::default()
+            })
+            .unwrap();
+        let now = Utc::now();
+        let asking = library.create_session(&user.id, now).unwrap();
+        let other = library.create_session(&user.id, now).unwrap();
+        let seconds = library.create_session(&second.id, now).unwrap();
+
+        let fresh = library.sign_out_others(&asking, now).unwrap();
+
+        for library in [&library, &Library::open(dir.path(), None).unwrap()] {
+            assert!(library.session_user(&asking, now).is_none());
+            assert!(library.session_user(&other, now).is_none());
+            assert_eq!(library.session_user(&fresh, now).unwrap().id, user.id);
+            assert_eq!(library.session_user(&seconds, now).unwrap().id, second.id);
+        }
+    }
+
+    #[test]
+    fn a_session_that_has_ended_or_lapsed_changes_nothing() {
+        let (_dir, mut library) = library();
+        let user = library.create_user(owner()).unwrap();
+        let now = Utc::now();
+        let ended = library.create_session(&user.id, now).unwrap();
+        let fresh = library.sign_out_others(&ended, now).unwrap();
+        let later = now + SESSION_TTL + Duration::seconds(1);
+
+        for (token, at) in [(&ended, now), (&fresh, later)] {
+            assert!(matches!(
+                library.change_password(token, "a hash".into(), at),
+                Err(CredentialError::SignedOut)
+            ));
+            assert!(matches!(
+                library.sign_out_others(token, at),
+                Err(CredentialError::SignedOut)
+            ));
+        }
+        assert!(!library.user(&user.id).unwrap().has_password());
+        assert!(library.session_user(&fresh, now).is_some());
+    }
+
+    #[test]
+    fn a_change_that_cant_be_written_signs_nobody_out() {
+        let (dir, mut library) = library();
+        let user = library.create_user(owner()).unwrap();
+        let now = Utc::now();
+        let token = library.create_session(&user.id, now).unwrap();
+        // A file where the folder was: nothing can be written under it, even as root.
+        let users = dir.path().join("users");
+        std::fs::rename(&users, dir.path().join("moved")).unwrap();
+        std::fs::write(&users, "").unwrap();
+
+        assert!(matches!(
+            library.change_password(&token, "a hash".into(), now),
+            Err(CredentialError::Io(_))
+        ));
+
+        assert!(library.session_user(&token, now).is_some());
+        assert!(!library.user(&user.id).unwrap().has_password());
     }
 
     /// A user file as versions up to 0.5 wrote it, with `sessions` as given.

@@ -296,17 +296,31 @@
     <input id="pw-current" class="pw-current" type="password" autocomplete="current-password">
     <label for="pw-new">New password</label>
     <input id="pw-new" type="password" autocomplete="new-password" minlength="8" required>
+    <p class="prov-note">Saving signs out your other browsers. Connected apps stay connected: remove those under Connected apps.</p>
     <div class="same-as-status" id="pw-status" role="status"></div>
     <div class="same-as-row">
       <button type="submit" id="pw-save">Set password</button>
     </div>
   </form>
   <form id="passkey-form" hidden>
-    <h3>Passkey</h3>
+    <h3 id="passkey-heading">Passkeys</h3>
     <p id="passkey-intro">Sign in with this device's passkey instead of typing your password.</p>
+    <ul class="lang-list" id="passkey-list" aria-labelledby="passkey-heading"></ul>
+    <input type="text" autocomplete="username" value="owner" hidden>
+    <label for="passkey-current" id="passkey-current-label">Current password, to add or remove a passkey</label>
+    <input id="passkey-current" type="password" autocomplete="current-password">
+    <p class="prov-note" id="passkey-note">Removing a passkey also signs out your other browsers.</p>
     <div class="same-as-status" id="passkey-status" role="status"></div>
     <div class="same-as-row" id="passkey-row">
       <button type="submit" id="passkey-add">Add a passkey</button>
+    </div>
+  </form>
+  <form id="others-form">
+    <h3>Other browsers</h3>
+    <p>Sign out everywhere but here. Your password, passkeys and connected apps stay as they are.</p>
+    <div class="same-as-status" id="others-status" role="status"></div>
+    <div class="same-as-row">
+      <button type="submit" id="others-sign-out" class="prov-aside">Sign out other browsers</button>
     </div>
   </form>
   </div>
