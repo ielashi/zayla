@@ -66,18 +66,19 @@ mod tests {
     /// Fails without [`UnstalledListener`] only on macOS.
     #[tokio::test]
     async fn clients_gone_before_they_are_accepted_hold_up_nobody() {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let mut listener = UnstalledListener(listener);
-        let addr = listener.local_addr().unwrap();
+        // Listening as the server does, on IPv6 and IPv4 alike, matters here.
+        let mut listener = UnstalledListener(crate::bind(0).await.unwrap());
+        let port = listener.local_addr().unwrap().port();
+        let addr = (Ipv4Addr::LOCALHOST, port);
         for _ in 0..5 {
             let gone = TcpStream::connect(addr).await.unwrap();
             gone.set_zero_linger().unwrap();
         }
         let waiting = TcpStream::connect(addr).await.unwrap();
-        let waiting = waiting.local_addr().unwrap();
+        let waiting_port = waiting.local_addr().unwrap().port();
 
         // Linux accepts the ones that are gone too.
-        let accepted = async { while listener.accept().await.1 != waiting {} };
+        let accepted = async { while listener.accept().await.1.port() != waiting_port {} };
         timeout(PAUSE_AFTER_ERROR / 2, accepted)
             .await
             .expect("accepted without a pause");
